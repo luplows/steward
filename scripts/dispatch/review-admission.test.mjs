@@ -395,11 +395,9 @@ describe('ST-52/AC-6: automatic admission uses this record and admit, documented
     const design = readFileSync(path.join(ROOT, 'docs', 'agent-workflow-design.md'), 'utf8')
     expect(design).not.toMatch(/\*\*Planned \([^)]*\bST-52\b/)
     expect(design).toContain('admitReview')
-    for (const doc of ['README.md', path.join('docs', 'controller.md')]) {
-      const text = readFileSync(path.join(ROOT, doc), 'utf8').replace(/\s+/g, ' ')
-      expect(text).toContain('~/.steward/state/reviews.json')
-      expect(text).toContain('duplicate coordinator-dispatched work only')
-    }
+    const text = readFileSync(path.join(ROOT, 'README.md'), 'utf8').replace(/\s+/g, ' ')
+    expect(text).toContain('~/.steward/state/reviews.json')
+    expect(text).toContain('duplicate coordinator-dispatched work only')
   })
 })
 

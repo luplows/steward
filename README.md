@@ -913,8 +913,8 @@ For everyone:
 
 The crew is the repository's owner, members and collaborators (`HONOURED_ASSOCIATIONS`,
 `scripts/land/check-author.mjs`). Steward picks up a crew member's pull request once it is marked
-ready: it is reviewed against [`REVIEW.md`](REVIEW.md), and lands once it passes and CI is green
-([`docs/controller.md`](docs/controller.md)), where the project has opted into unattended landing.
+ready: it is reviewed against [`REVIEW.md`](REVIEW.md), and lands once it passes and CI is green,
+where the project has opted into unattended landing ([below](#landing-unattended-and-manual)).
 
 ### Landing: unattended and manual
 

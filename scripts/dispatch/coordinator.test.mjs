@@ -694,6 +694,12 @@ describe('steward coordinator: its command line', () => {
     expect(result.code).toBe(2)
     expect(result.err).toMatch(/^usage: steward coordinator start/)
   })
+
+  it('ST-109/AC-8: its usage names both forms, coordinator and atc', async () => {
+    const result = await run(['restart'], freshHome())
+    expect(result.err).toContain('steward coordinator status [--json]')
+    expect(result.err).toContain('steward atc start, status, stop and dismiss are the same commands')
+  })
 })
 
 describe('ST-93/AC-4: start interrupts a coding admission the previous coordinator left', () => {

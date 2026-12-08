@@ -15,8 +15,7 @@ This file applies to every session. Each role has its own instructions as well:
 |---|---|
 | The planning session, which plans steward with the crew and writes its stories | [`docs/planning-session.md`](docs/planning-session.md) |
 | The release review, which reviews what has landed since the last release with the crew, and cuts the next | [`docs/release-review.md`](docs/release-review.md) |
-| The controller, which a member of the crew has asked to run `scripts/dispatch/` by hand | [`docs/controller.md`](docs/controller.md) |
-| A coder or reviewer session started by ATC | Your prompt, under `.claude/prompts/`. It says what else to read. |
+| A coder or reviewer session started by steward | Your prompt, under `.claude/prompts/`. It says what else to read. |
 | Any other session that changes this repository | **Opening a pull request**, below. |
 
 ## Every session
@@ -28,8 +27,8 @@ This file applies to every session. Each role has its own instructions as well:
   [`scripts/land/delete-merged-heads.mjs`](scripts/land/delete-merged-heads.mjs)); the repository's
   `delete_branch_on_merge` setting is not relied on.
 - Do not trigger [`land-approved.yml`](.github/workflows/land-approved.yml). Only the crew, by hand,
-  or the pilot, [`scripts/dispatch/land.mjs`](scripts/dispatch/land.mjs), run by ATC or by the
-  controller, may.
+  or the pilot, [`scripts/dispatch/land.mjs`](scripts/dispatch/land.mjs), run by the coordinator or
+  by a `steward` command a member of the crew runs or asks a session to run, may.
 - Do not push, move or delete a tag, and do not push to a release branch (`release/vX.Y.Z`). Only
   the release review cuts a release branch and pushes a tag, each on the crew's word, as
   [`docs/release-review.md`](docs/release-review.md) says. A release branch then changes only
@@ -75,9 +74,9 @@ These hold for every pull request's content, whoever writes it, the coder includ
 - Write new text with the words in [`docs/glossary.md`](docs/glossary.md), with the meanings it
   gives them. Dated records keep the words they were written with.
 - No AI attribution anywhere: no `Co-Authored-By:` trailer in any commit message, and no
-  "Generated with" line in any pull request, issue or comment. ATC's `Coder:` line is provenance,
-  not attribution, and stays. Commits already on `main` are not rewritten. CI checks a pull request
-  for it: [`scripts/dispatch/attribution-check.mjs`](scripts/dispatch/attribution-check.mjs).
+  "Generated with" line in any pull request, issue or comment. Steward's `Coder:` line is
+  provenance, not attribution, and stays. Commits already on `main` are not rewritten. CI checks a
+  pull request for it: [`scripts/dispatch/attribution-check.mjs`](scripts/dispatch/attribution-check.mjs).
 
 ## Stories
 
@@ -114,7 +113,7 @@ pushes its branch and opens its pull request, as its prompt says.
 - Work in a git worktree of your own, never the repository's main checkout, so that sessions running
   at the same time cannot collide. Make it in the folder beside the main checkout named after it
   with `.worktrees` added, `../steward.worktrees/<name>` from the main checkout, named for its
-  role or its story: `planning`, `controller`, `st-21`. Remove a story's worktree once the
+  role or its story: `planning`, `st-21`. Remove a story's worktree once the
   story has landed.
 - For every change: feature branch, commit, push, open a pull request.
 - Address anything arising from an open pull request with a new commit on its existing branch. New
@@ -138,7 +137,6 @@ pushes its branch and opens its pull request, as its prompt says.
 | [`stories/README.md`](stories/README.md) | Story schema, status derivation, ordering, readiness test. |
 | [`docs/planning-session.md`](docs/planning-session.md) | Instructions for the planning session, including how a story pull request is handed over. |
 | [`docs/release-review.md`](docs/release-review.md) | Instructions for the release review: what it reviews, its release notes, and how it cuts a release branch and its tag. |
-| [`docs/controller.md`](docs/controller.md) | Instructions for the controller: how it runs a rotation, reports, and lands. |
 | [`docs/migration-plan.md`](docs/migration-plan.md) | The phased sequence for building the workflow, and its status. Not a design document. |
 | [`docs/gap-analysis.md`](docs/gap-analysis.md) | A dated snapshot, kept for its reasoning. Not a design document, and not current. |
 | [`docs/steward-bootstrap.md`](docs/steward-bootstrap.md) | The hand-run checklist that created `luplows/steward` from tower-workshop-paths. A procedure, not a design document. |

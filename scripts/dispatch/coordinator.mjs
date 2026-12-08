@@ -103,6 +103,9 @@ const USAGE = [
   'stop    asks it to admit no more work and to exit once the work it admitted has finished',
   'dismiss leaves a pull request\'s failed reviews, or the one of <head>, out of `status`; what is',
   '        reviewed does not change',
+  '',
+  'steward atc start, status, stop and dismiss are the same commands: ATC is the coordinator\'s',
+  'other name.',
 ].join('\n')
 
 /** Where the coordinator's record, and a stop request for it, are under `homedir`. */
