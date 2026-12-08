@@ -1778,7 +1778,7 @@ document", Part 3, "Decided so far"). Each names the outline's section it belong
   v0.1.0 and v0.2.0 (above, "The release review").
 - **D4. Whether and how the `Unit:` line is required** ("Review"). Steward's pull request
   template carries the line, and whether anything more is needed is left open. The planning
-  session's options (2026-10-11) were the template carrying it, which it now does; steward always
+  session's options (2026-10-11) were the template carrying it, which it now does; ATC always
   writing it on a pull request it opens; and a check on the pull request body, posted by steward's
   gate, failing without it, which would sit with "Steward enforces nothing about CI" ("Land").
 - **D5. The `unitLinks` value `init` writes** ("Review"). **Decided 2026-10-19 by the owner:**
@@ -2018,7 +2018,7 @@ without a dispatcher session in between.
   story that would have been retried is paused, and resumes on a later run under the threshold.
   *(Revised 2026-10-15 by the owner: the plan's 5-hour and weekly windows are measured against the
   machine's settings' `usageLimits`, and reviews carry on only to their own, higher limit.
-  The check is built: Part 1, "Steward is scripts".)*
+  The check is built: Part 1, "ATC is scripts".)*
 - Any pull request from an account with write access (OQ-81) that passes review may land
   unattended, including one that changes this document, `AGENTS.md`, `CLAUDE.md`, `.github/` or
   `.claude/`.
