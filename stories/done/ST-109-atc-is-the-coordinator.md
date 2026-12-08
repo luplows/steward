@@ -17,7 +17,7 @@ work is a crew member, or a session they ask, running `steward` commands.
 
 ## Acceptance criteria
 
-- [ ] **AC-1** — `docs/glossary.md`:
+- [x] **AC-1** — `docs/glossary.md`:
       - **ATC** is redefined as the coordinator's other name: the process running on the machine,
         started with `steward coordinator start` (or `steward atc start`), which handoffs go to and
         which coordinates coding, review and landing. It no longer defines ATC as
@@ -31,24 +31,24 @@ work is a crew member, or a session they ask, running `steward` commands.
         instead: **coder** and **reviewer** (`steward coder` and `steward review` start them too),
         **grounded** (`steward coder` does not start such a story), and, under **Acts**, **take**,
         **start**, **push**, **open** and **post**.
-- [ ] **AC-2** — `steward atc start`, `steward atc status [--json]` and `steward atc stop` are the
+- [x] **AC-2** — `steward atc start`, `steward atc status [--json]` and `steward atc stop` are the
       same commands as `steward coordinator start`, `status` and `stop`: `atc` is an entry of
       `COMMANDS` in `scripts/dispatch/cli.mjs` that runs `scripts/dispatch/coordinator.mjs`, so
       each gives the same output and exit code as its `coordinator` form. The coordinator's usage
       text (`USAGE`, `coordinator.mjs`) names both forms, and `cli.mjs`'s list of commands includes
       `atc`.
-- [ ] **AC-3** — `docs/controller.md` is removed. `AGENTS.md` loses the controller's row in "Which
+- [x] **AC-3** — `docs/controller.md` is removed. `AGENTS.md` loses the controller's row in "Which
       instructions are yours" and in "Where things are documented"; its "Every session" rule on
       `land-approved.yml` says that only the crew, by hand, or the pilot, run by the coordinator or
       by a `steward` command a member of the crew runs or asks a session to run, may trigger it;
       and its example worktree names in "Opening a pull request" no longer include `controller`.
-- [ ] **AC-4** — `docs/planning-session.md`, "Handing it over", says that once the crew marks the
+- [x] **AC-4** — `docs/planning-session.md`, "Handing it over", says that once the crew marks the
       pull request ready the coordinator reviews it, and lands it where the project's `land` is
       `true`, and that a block on the description alone is fixed by editing the description, then
       having a member of the crew, or a session they ask, run
       `steward review <pr-number> --rereview`. It no longer tells the planning session to ask the
       controller for a rotation or a re-review.
-- [ ] **AC-5** — Every other current mention of the controller is reworded so that manual work is
+- [x] **AC-5** — Every other current mention of the controller is reworded so that manual work is
       a member of the crew, or a session they ask, running `steward` commands, or is removed:
       - `README.md`, "From the crew", which links `docs/controller.md`;
       - `docs/release-review.md` ("The controller reviews and lands it");
@@ -73,7 +73,7 @@ work is a crew member, or a session they ask, running `steward` commands.
       `scripts/dispatch/rotation.test.mjs` (`steward-controller`), and
       `scripts/land/thin-workflows.test.mjs`, which checks that the workflow templates do not
       contain the word.
-- [ ] **AC-6** — Every current passage that uses "ATC" to mean steward's scripts is reworded to
+- [x] **AC-6** — Every current passage that uses "ATC" to mean steward's scripts is reworded to
       "steward", "steward's scripts", or the command or module that does the work, whichever reads
       correctly. The set is what `git grep -n -w ATC` finds outside `stories/`, `releases/`, Part 3
       of `docs/agent-workflow-design.md` and other dated records (a passage dated as a decision,
@@ -92,12 +92,12 @@ work is a crew member, or a session they ask, running `steward` commands.
       coder for a ## Commit message section", which asserts the same sentence in both coder
       prompts, and `scripts/dispatch/invocation.test.mjs`, "ST-39/AC-2", which asserts the
       reviewer prompt's "ATC fetched every branch on `origin`".
-- [ ] **AC-7** — `docs/agent-workflow-design.md` gets a section for manual work in place of "The
+- [x] **AC-7** — `docs/agent-workflow-design.md` gets a section for manual work in place of "The
       controller" (AC-5), and the **Planned (ST-109)** marker on "ATC is the coordinator, and the
       controller retires", at the end of the section headed "ATC is scripts" at `e8e59e9`, is
       removed, with the passage corrected
       wherever what was built differs.
-- [ ] **AC-8** — Tests: in `scripts/dispatch/cli.test.mjs`, that `COMMANDS.atc` and
+- [x] **AC-8** — Tests: in `scripts/dispatch/cli.test.mjs`, that `COMMANDS.atc` and
       `COMMANDS.coordinator` are the same module, and that `steward atc status` and
       `steward coordinator status` give the same output for the same state; in
       `scripts/dispatch/coordinator.test.mjs`, that the usage text names both forms.

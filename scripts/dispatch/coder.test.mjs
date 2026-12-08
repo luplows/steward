@@ -104,7 +104,7 @@ function makeWorld() {
   return { dir, origin, seed, repoDir }
 }
 
-// ST-99/AC-1: the identity ATC commits as is the one configured in the checkout it works in. Every
+// ST-99/AC-1: the identity steward commits as is the one configured in the checkout it works in. Every
 // test repository sets its own, locally; nothing here reads this machine's global git config.
 const CREW = { name: 'Crew Member', email: 'crew.member@example.com' }
 /**
@@ -716,7 +716,7 @@ describe('OQ-70/AC-7b, ST-108/AC-3: a proposed edit is reported, not applied', (
     expect(result.status).toBe('opened')
     expect(result.proposedEdit).toEqual({ pending: true, files: ['.claude/prompts/coder.md'] })
     expect(result).not.toHaveProperty('promptChange')
-    expect(pulls(gh)[0].body.body).toBe(`${promptBody}\n\nCoder: sonnet`) // the coder's text, untouched, then ATC's line
+    expect(pulls(gh)[0].body.body).toBe(`${promptBody}\n\nCoder: sonnet`) // the coder's text, untouched, then steward's line
 
     // Nothing was written to the dispatcher's checkout, `.claude/` included.
     expect(git(world.repoDir, 'status', '--porcelain')).toBe(before)
@@ -1978,7 +1978,7 @@ describe("ST-34/AC-4: the coder's model and effort come from the user config", (
   })
 })
 
-// ------------------------------------ ST-35: the crew names a choice, and ATC moves off a spent one
+// ------------------------------------ ST-35: the crew names a choice, and steward moves off a spent one
 
 describe("ST-35: the coder's choice for a run", () => {
   const valueAfter = (args, flag) => args[args.indexOf(flag) + 1]
@@ -2119,7 +2119,7 @@ describe("ST-35: the coder's choice for a run", () => {
     })
   })
 
-  describe('ST-35/AC-6: ATC moves to a choice at least as strong when the story\'s is spent', () => {
+  describe('ST-35/AC-6: steward moves to a choice at least as strong when the story\'s is spent', () => {
     it("ST-35/AC-6, AC-3: a story whose choice is over its usage runs on an available choice of equal strength, reading each tool's usage once", async () => {
       const world = makeWorld()
       const claudeReads = []
@@ -2231,7 +2231,7 @@ describe("ST-35: the coder's choice for a run", () => {
     })
   })
 
-  describe('ST-35/AC-7: the Coder: line is ATC\'s', () => {
+  describe('ST-35/AC-7: the Coder: line is steward\'s', () => {
     const bodyOf = (gh) => pulls(gh)[0].body.body
 
     it('ST-35/AC-7: dispatchCoder opens the pull request with a last line Coder: naming the choice that ran', async () => {
@@ -2743,7 +2743,7 @@ describe('ST-108/AC-1: a branch that changes .claude/prompts/ is pushed as any o
   })
 })
 
-// ----------------------------------------- ST-99: ATC's identity, and the coder's own attribution
+// ----------------------------------------- ST-99: steward's identity, and the coder's own attribution
 
 /** `block`, with the closing block's optional `## Commit message` section between the body and `## Open as`. */
 const blockWithMessage = (message, { title = 'Do the thing', body = '### What changed\n\nIt did.', open = 'ready' } = {}) =>
@@ -2755,7 +2755,7 @@ const remoteMessage = (world, sha) => execFileSync('git', ['--git-dir', world.or
 const remoteIdentities = (world, sha) => git(world.dir, '--git-dir', world.origin, 'log', '-1', '--format=%an|%ae|%cn|%ce', sha)
 const ATTRIBUTION = /Co-Authored-By|Generated with|Claude|noreply@anthropic/i
 
-describe('ST-99/AC-1: ATC commits as the git identity configured in the checkout it works in', () => {
+describe('ST-99/AC-1: steward commits as the git identity configured in the checkout it works in', () => {
   const PAT = { name: 'Pat Planner', email: 'pat.planner@example.com' }
 
   it('ST-99/AC-1: dispatchCoder makes the claim commit, and the commit of a Codex session\'s work, as that identity', async () => {
@@ -2908,7 +2908,7 @@ describe('ST-99/AC-1: ATC commits as the git identity configured in the checkout
   })
 })
 
-describe('ST-99/AC-2 and AC-9: attribution is the coder\'s, and ATC adds none and removes none', () => {
+describe('ST-99/AC-2 and AC-9: attribution is the coder\'s, and steward adds none and removes none', () => {
   const TRAILER = 'Co-Authored-By: Some Agent <agent@example.invalid>'
 
   it('ST-99/AC-2: the claim commit carries its fixed message and no attribution, whatever the coder writes', async () => {
@@ -2920,7 +2920,7 @@ describe('ST-99/AC-2 and AC-9: attribution is the coder\'s, and ATC adds none an
     expect(remoteMessage(world, claim)).not.toMatch(ATTRIBUTION)
   })
 
-  it('ST-99/AC-2: ATC commits a Codex session\'s work with the coder\'s commit message unchanged, attribution trailer included', async () => {
+  it('ST-99/AC-2: steward commits a Codex session\'s work with the coder\'s commit message unchanged, attribution trailer included', async () => {
     const world = makeWorld()
     const message = `Ship the thing\n\n  An indented body line.\n\n\n${TRAILER}`
     const { result } = await dispatchCodex(world, ({ cwd }) => { leaveWork(cwd); return blockWithMessage(message) })
@@ -2931,7 +2931,7 @@ describe('ST-99/AC-2 and AC-9: attribution is the coder\'s, and ATC adds none an
     expect(remoteMessage(world, claim.sha)).not.toMatch(ATTRIBUTION)
   })
 
-  it('ST-99/AC-2: a commit message with no attribution is committed with none, and ATC adds nothing', async () => {
+  it('ST-99/AC-2: a commit message with no attribution is committed with none, and steward adds nothing', async () => {
     const world = makeWorld()
     const { result } = await dispatchCodex(world, ({ cwd }) => { leaveWork(cwd); return blockWithMessage('Ship the thing\n\nWhy it was needed.') })
     expect(result.status).toBe('opened')
@@ -2978,7 +2978,7 @@ describe('ST-99/AC-2 and AC-9: attribution is the coder\'s, and ATC adds none an
     expect(messages).not.toContain('Never used')
   })
 
-  it('ST-99/AC-2: the pull request text is the coder\'s, attribution included, plus the Coder: line ATC writes', async () => {
+  it('ST-99/AC-2: the pull request text is the coder\'s, attribution included, plus the Coder: line steward writes', async () => {
     const world = makeWorld()
     const body = `### What changed\n\nIt did.\n\n${TRAILER}\n\nCoder: not-the-coder`
     const { result, gh } = await dispatchCodex(world, ({ cwd }) => { leaveWork(cwd); return blockWithMessage('Ship it', { body }) })
@@ -3031,7 +3031,9 @@ describe('ST-99/AC-3: the coder prompts leave attribution to the consuming proje
     })
 
     it(`ST-99/AC-3: ${file} asks a Codex coder for a ## Commit message section, and imposes steward's own rule nowhere`, () => {
-      expect(text).toMatch(/Supply the commit message ATC commits your work with/)
+      // ST-109/AC-6: a story coder is started by steward's commands, a handoff's coder by ATC alone.
+      const committer = file === 'coder-handoff.md' ? 'ATC' : 'steward'
+      expect(text).toContain(`Supply the commit message ${committer} commits your work with`)
       expect(text).toContain('## Commit message')
       // ST-104/AC-2: for a silent project the commit message is whatever the coder would write by default.
       expect(text).toMatch(/and,\s+when\s+they\s+say\s+nothing,\s+whatever\s+you\s+would\s+write\s+by\s+default/)

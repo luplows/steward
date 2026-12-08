@@ -105,7 +105,7 @@ Each of `roles.coder` and `roles.reviewer` is an object with exactly the keys `d
 
 | Key | Form | What it is for |
 |---|---|---|
-| `available` | A non-empty object mapping a choice's name to a choice (below) | The choices the role may run, in the order ATC tries them (below). |
+| `available` | A non-empty object mapping a choice's name to a choice (below) | The choices the role may run, in the order steward tries them (below). |
 | `default` | The name of a key of `available` | The choice the role runs when nothing else picks one. |
 
 A choice's name matches `/^[a-z0-9][a-z0-9._-]*$/`. A choice is an object with exactly these keys,
@@ -150,10 +150,10 @@ file that gives Codex to the reviewer alone may leave it out.
 - **The models the coder ran** are those of the choices on the last line of the pull request's body
   that starts `Coder:`: for each name, the `model` of that key of `roles.coder.available`, or the
   name as written when it is not one, except a token `model=<id>`, which is the literal model
-  `<id>` whatever `roles.coder.available` holds now (ATC writes it for a handoff's pull request,
+  `<id>` whatever `roles.coder.available` holds now (the coordinator writes it for a handoff's pull request,
   `publishHandoff`, with the model that actually ran). When the body has no such line, it is the
   model of the choice the unit's `model:` names, or, when the unit's `model:` is `null`, that of
-  `roles.coder.default`. The line is ATC's: `dispatchCoder` opens the pull request with the coder's
+  `roles.coder.default`. The line is steward's: `dispatchCoder` opens the pull request with the coder's
   body, every line of it that starts `Coder:` removed, followed by a last line `Coder: <name>`
   naming the choice that ran, and `retryStory` replaces the body the same way, its line naming the
   choices on the current line, then the one that ran, each once, in the order first run (for
@@ -165,8 +165,8 @@ file that gives Codex to the reviewer alone may leave it out.
   coder's. A name that is not a key returns `choice-unavailable`, with the name, before the usage
   is read or anything is claimed, checked out, installed or started. When the named choice's tool
   is over the role's usage limit, or its usage cannot be read, the call returns `over-usage` or
-  `usage-unknown`, and ATC takes no other choice.
-- **When a choice is out of usage**, and no choice was named, ATC tries a role's choices in order
+  `usage-unknown`, and steward takes no other choice.
+- **When a choice is out of usage**, and no choice was named, steward tries a role's choices in order
   and starts the first whose tool's usage is readable and under the role's limits. A tool's usage
   is read at most once per call, however many of its choices are tried (`readUsage` for `claude`,
   `readCodexUsage` for `codex`), and a usage that cannot be read counts as spent. The reviewer
@@ -182,7 +182,7 @@ file that gives Codex to the reviewer alone may leave it out.
 - **A result reports the choice.** Every result returned after a session started carries `choice`:
   its `name`, `tool`, `model` and `effort`, and `why`, which is `crew` for a named choice, `unit`
   for the choice a story's `model:` names, `default`, `coder-model` for a reviewer's default that
-  has the coder's model, or `usage` when ATC moved off the choice it would have run. A result of
+  has the coder's model, or `usage` when steward moved off the choice it would have run. A result of
   a move, and a refusal after every choice was tried, carry `skipped`: one entry per choice not
   started, in the order tried, with the choice's `name` and the `status` its usage gave
   (`over-usage`, with `window`, `percent` and `limit`; or `usage-unknown`, with `reason`). The
@@ -191,11 +191,11 @@ file that gives Codex to the reviewer alone may leave it out.
   worktree (`spawnCodexCoder`, `codex.mjs`), with the same prompt a Claude coder gets on stdin, its
   `model`, its `effort` as `model_reasoning_effort`, and `tools.codex.windowsSandbox`. What the
   session may do:
-  - It may write only to the worktree and to a temporary folder of its own, which ATC makes in the
+  - It may write only to the worktree and to a temporary folder of its own, which steward makes in the
     dispatch's scratch directory and names in `TMP`, `TEMP` and `TMPDIR`. It runs with no network
     and no GitHub credential, and with `--ignore-user-config`, so that none of the user's Codex
     plugins or `notify` programs run in it.
-  - It cannot run `git add`, `git mv` or `git commit`: the sandbox refuses them. **ATC commits for
+  - It cannot run `git add`, `git mv` or `git commit`: the sandbox refuses them. **Steward commits for
     it**, after a session that ended `completed`, in `dispatchCoder`, in `retryStory` and in
     `executeHandoff`, before the push. The commit holds what the session left in the worktree, new,
     changed, deleted and moved files, untracked ones included; it is made as the git identity of
@@ -204,11 +204,11 @@ file that gives Codex to the reviewer alone may leave it out.
     work` when the block did not parse; and it, and the push that follows, run with git's hooks
     off, since the worktree may hold hook scripts the session could edit. A session that left nothing gives `nothing-committed`, as a Claude one does.
   - It can edit files under `.claude/`, which the sandbox allows, and a Claude session cannot. For
-    any tool, ATC pushes such a change as any other (ST-108); a pull request that changes a
+    any tool, steward pushes such a change as any other (ST-108); a pull request that changes a
     protected path, `.claude/` among them, lands only by hand (ST-106).
   - **It can read files outside its worktree**, such as `~/.codex/auth.json` and
     `~/.claude/.credentials.json`. What it copies into the worktree would be committed and pushed,
-    and ATC does not check what the commit holds. Keeping a session from reading credentials is
+    and steward does not check what the commit holds. Keeping a session from reading credentials is
     isolation, which is planned for 0.5 (`docs/outline.md`); the threat model here is an honest
     model that makes mistakes, run by one member of the crew.
   - The flags were tried on codex-cli 0.163.0 on Windows, and nowhere else
@@ -270,7 +270,7 @@ is only needed with a Codex coder choice):
 
 Every pull request is then reviewed on `gpt-6.1-sol`, since no coder choice has that model, and
 Codex's usage is checked before each review. `opus` is there for when Codex's usage is spent or
-cannot be read: ATC then reviews on `opus`, unless the coder ran `opus` on that pull request (its
+cannot be read: steward then reviews on `opus`, unless the coder ran `opus` on that pull request (its
 story's `model:` is `opus`, or its `Coder:` line names `opus`). Then no choice is left whose model
 differs from the coder's, and the review returns `over-usage` or `usage-unknown` and starts
 nothing.
