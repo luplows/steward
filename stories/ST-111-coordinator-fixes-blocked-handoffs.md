@@ -37,13 +37,14 @@ that work that keeps failing review stops and comes back to me instead of loopin
       (`.claude/prompts/coder-handoff.md`) on the handoff's approved snapshot, as `executeHandoff`
       does (`scripts/dispatch/handoff-coder.mjs`), with a retry section (`retrySection`,
       `scripts/dispatch/invocation.mjs`) giving the round (the block count of AC-1), the rounds
-      remaining (`ROUND_BOUND` less that count), the branch and the blocking verdict comment's
-      findings. Steward commits and pushes its work to the same branch as a fast-forward of the
-      head that was blocked, never a force push, and replaces the pull request's body with one
-      built as `publishHandoff` builds it (`scripts/dispatch/handoff-publish.mjs`), from the fix's
-      `## PR body`, so that its `Unit:` line, closing reference and provenance are steward's. The
-      title, draft state and labels do not change. The coordinator then reviews the new head as it
-      reviews any head: this story changes nothing in review or landing.
+      remaining after this one, as `retrySection` means them (`ROUND_BOUND` less one, less that
+      count, so that the last fix AC-1 admits is told none remain), the branch and the blocking
+      verdict comment's findings. Steward commits and pushes its work to the same branch as a
+      fast-forward of the head that was blocked, never a force push, and replaces the pull request's
+      body with one built as `publishHandoff` builds it (`scripts/dispatch/handoff-publish.mjs`),
+      from the fix's `## PR body`, so that its `Unit:` line, closing reference and provenance are
+      steward's. The title, draft state and labels do not change. The coordinator then reviews the
+      new head as it reviews any head: this story changes nothing in review or landing.
 - [ ] **AC-4** — **One fix per blocked head, recorded first.** Before any side effect, in one
       locked write, as a coding admission is written now, the handoff's record gains the fix: an
       admission ID, the pull request, the blocked head and the time. When the run ends, the same
@@ -80,6 +81,7 @@ that work that keeps failing review stops and comes back to me instead of loopin
       - a fix whose coder commits nothing ends `no-change`, and that head is not fixed again;
       - an admitted fix found by `start` is marked `interrupted` and not run again;
       - at `ROUND_BOUND` blocks no fix is admitted, and after a removal of `review-blocked` one is;
+      - the fix at `ROUND_BOUND` less one blocks is told it is the last, with no rounds remaining;
       - `status` shows a running fix and lists each ending of AC-5.
 
 ## Out of scope
