@@ -783,6 +783,18 @@ later boundary. Considered but not chosen for 0.3: automatic selection from the 
 reapproval moving to the back of FIFO, mandatory historical-snapshot review, active change
 monitoring, automatic restart retries, and separate alert infrastructure.
 
+**Planned (ST-111)** **The coordinator fixes a blocked handoff's pull request, a bounded number of
+times** (crew, 2026-12-08). When the pull request a completed handoff produced is blocked at its
+head, and is open, not a draft and not labelled `review-blocked`, the coordinator admits a fix as
+coding work, ahead of new handoffs: the handoff coder works on the existing branch from the
+approved snapshot and the verdict's findings, and steward pushes a fast-forward and rebuilds the
+body as it publishes one. The handoff's approval covers its fixes. The bound is the gate's own: a
+fix is admitted only while the blocks counted since the label's latest removal number fewer than
+`ROUND_BOUND`, so it is derived from GitHub, not stored, and survives a restart; removing the label
+restarts it. Each fix is recorded on the handoff before any side effect, one per blocked head,
+and a fix that commits nothing, stops, or is interrupted is not run again but listed for the crew.
+Failed checks are not fixed yet: which failures a fix can help is still to be decided.
+
 (crew, 2026-11-10) The consuming project's applicable agent
 instructions govern attribution for agent-generated commits and proposed pull request text.
 The coder interprets those instructions: it supplies attribution when required, omits it when
