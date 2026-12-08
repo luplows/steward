@@ -761,6 +761,25 @@ describe('OQ-70/AC-7b, ST-108/AC-3: a proposed edit is reported, not applied', (
     expect(only('diff --git c/x.md w/x.md', '--- c/x.md', '+++ w/x.md', '@@ -1 +1 @@', '-a', '+b')).toEqual(['x.md'])
   })
 
+  it('ST-108/AC-3: a quoted name holding a newline is named whole', () => {
+    const body = ['### Proposed edit', '', '```diff',
+      String.raw`diff --git "a/docs/one\ntwo.md" "b/docs/one\ntwo.md"`, String.raw`--- "a/docs/one\ntwo.md"`, String.raw`+++ "b/docs/one\ntwo.md"`,
+      '@@ -1 +1 @@', '-a', '+b', '```'].join('\n')
+    expect(findProposedEdit(body).files).toEqual(['docs/one\ntwo.md'])
+  })
+
+  it('ST-108/AC-3: a hunk line that looks like a header is content, not a file', () => {
+    const body = ['### Proposed edit', '', '```diff',
+      'diff --git a/x.md b/x.md', '--- a/x.md', '+++ b/x.md',
+      // A removed line whose text is `-- a/ghost.md`, an added one whose text is `++ b/phantom.md`,
+      // a context line, a removed `rename to` line, git's no-newline marker and an empty context line.
+      '@@ -1,4 +1,3 @@', '--- a/ghost.md', '+++ b/phantom.md', ' x', '-rename to moved.md', '\\ No newline at end of file', '',
+      // A hunk with no counts, then a second file after it.
+      '@@ -9 +8 @@', '--- a/fake.md', '+++ b/fake.md',
+      'diff --git a/y.md b/y.md', '--- a/y.md', '+++ b/y.md', '@@ -0,0 +1 @@', '+--- a/never.md', '```'].join('\n')
+    expect(findProposedEdit(body).files).toEqual(['x.md', 'y.md'])
+  })
+
   it('ST-108/AC-3: the old "Proposed prompt edit" heading is not read', () => {
     expect(findProposedEdit(promptBody.replace('### Proposed edit', '### Proposed prompt edit'))).toBeNull()
   })

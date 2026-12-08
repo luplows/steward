@@ -143,8 +143,21 @@ export function findProposedEdit(body) {
   const at = lines.findIndex((line) => /^#{2,4}\s+Proposed edit\s*$/i.test(line))
   if (at === -1) return null
   const files = new Set()
+  // The lines of a hunk still to come, counted from its `@@` line: they are content, not headers.
+  let [oldLeft, newLeft] = [0, 0]
   for (const line of lines.slice(at + 1)) {
     if (/^#{1,3}\s/.test(line)) break
+    if ((oldLeft > 0 || newLeft > 0) && /^(?:[ +\-\\]|$)/.test(line)) {
+      if (line[0] !== '+' && line[0] !== '\\') oldLeft--
+      if (line[0] !== '-' && line[0] !== '\\') newLeft--
+      continue
+    }
+    const hunk = line.match(/^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@/)
+    if (hunk) {
+      ;[oldLeft, newLeft] = [Number(hunk[1] ?? 1), Number(hunk[2] ?? 1)]
+      continue
+    }
+    ;[oldLeft, newLeft] = [0, 0]
     for (const file of diffLinePaths(line)) files.add(file)
   }
   return { pending: true, files: [...files] }
@@ -158,7 +171,8 @@ export function findProposedEdit(body) {
  * patch with no other line naming its file, a mode change or a binary patch, still names it. Each
  * is unquoted when git quoted it. An unquoted `diff --git` line whose sides differ and that has
  * more than one space cannot be split; git writes `rename` or `copy` lines for such a patch, and
- * those name its paths. `/dev/null` is no path.
+ * those name its paths. `/dev/null` is no path. `findProposedEdit` never passes it a line of a
+ * hunk's body, so a removed line that reads `-- a/x` is not taken for a header.
  */
 function diffLinePaths(line) {
   const side = line.match(/^(?:--- |\+\+\+ )(.+)$/)
@@ -169,8 +183,11 @@ function diffLinePaths(line) {
   return header ? withoutPrefix(headerSides(header[1]).map(unquotePath)) : []
 }
 
-/** `name` less its first component, as `git apply -p1` takes it, or null when it has none. */
-const stripFirst = (name) => name.match(/^[^/]+\/(.+)$/)?.[1] ?? null
+/**
+ * `name` less its first component, as `git apply -p1` takes it, or null when it has none. A name
+ * git quoted can hold a newline once unquoted, so the rest matches any character.
+ */
+const stripFirst = (name) => name.match(/^[^/]+\/([\s\S]+)$/)?.[1] ?? null
 
 /** `names` less their first component, leaving out any that has none, `/dev/null` among them. */
 const withoutPrefix = (names) => names.map(stripFirst).filter((name) => name !== null)
