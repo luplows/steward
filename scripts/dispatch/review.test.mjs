@@ -1586,7 +1586,7 @@ describe('ST-32/AC-2, AC-3, AC-5: a reviewer whose choice runs on Codex', () => 
 
   it("ST-32/AC-3: over the reviewer's limit on Codex's usage starts no session and posts nothing", async () => {
     const over = { ok: true, session: { percent: 95, resetsAt: 1 }, weekly: { percent: 10, resetsAt: 2 } }
-    // Claude Code's usage is spent too, so ATC finds no other choice (ST-35/AC-2).
+    // Claude Code's usage is spent too, so steward finds no other choice (ST-35/AC-2).
     const { done, stand, github } = reviewWithCodex('story/OQ-99-thing', {
       codexUsage: async () => over, usage: async () => over,
     })

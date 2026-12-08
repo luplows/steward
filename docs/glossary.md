@@ -10,15 +10,13 @@ Where a file defines the thing, the entry names it, and the file is the authorit
 
 - **crew** — the people a project trusts to work on it with steward: any contributor whose GitHub
   association the gate honours (**honoured**). The crew writes units, marks pull requests ready,
-  decides what comes next, and asks the controller for a rotation. *Formerly: the owner.*
+  decides what comes next, and runs `steward` commands, or asks a session to. *Formerly: the owner.*
 - **owner** — in this repository's dated records, the owner of `luplows/steward`, who made the
   decisions recorded as "(owner, date)".
 - **planning session** — the session that plans with the crew and writes stories
   (`docs/planning-session.md`). *Formerly: Session A.*
 - **release review** — the periodic walkthrough of what has landed, ending in a release tag. First
   run for v0.1.0, tagged on 2026-11-05. *Formerly: Session B.*
-- **controller** — the session asked to run steward's dispatch scripts by hand, doing ATC's work
-  (`docs/controller.md`). *Formerly: the dispatcher session.*
 - **coordinator** — the per-OS-user authority for scheduling explicitly activated projects'
   automatic reviews, not manual commands (`docs/outline.md`, Product roadmap): a detached
   process started, inspected and gracefully stopped with
@@ -26,7 +24,9 @@ Where a file defines the thing, the entry names it, and the file is the authorit
   `~/.steward/state/coordinator.json` (`scripts/dispatch/coordinator.mjs`). It reviews one head at
   a time, in fair turns between the projects (`scripts/dispatch/coordinator-scheduler.mjs`), and
   discovers the pull requests that unattended landing may consider, and asks the pilot to land them one
-  at a time, but merges nothing itself.
+  at a time, but merges nothing itself. Its other name is **ATC**, and `steward atc start`, `status`
+  and `stop` are the same commands. *Formerly, for work it now does automatically: the controller,
+  the session a member of the crew asked to run steward's dispatch scripts by hand.*
 - **activation** — one OS user's permission for unattended local review of an installed project,
   given by `steward project activate` and taken away by `steward project deactivate`, and kept as
   a record in `~/.steward/state/projects.json` (`scripts/dispatch/project.mjs`). Installation
@@ -38,9 +38,10 @@ Where a file defines the thing, the entry names it, and the file is the authorit
   one of its GitHub Issues, for coding, with the exact text approved. Kept, in the order approved,
   in `~/.steward/state/handoffs.json` (`scripts/dispatch/handoff.mjs`). Neither installation,
   activation nor a unit being ready authorizes coding; only a handoff is to.
-- **coder** — a session ATC starts to implement a unit. It commits; ATC pushes its branch and opens
-  its flight.
-- **reviewer** — a session ATC starts to judge one flight at one head. It returns a verdict and
+- **coder** — a session steward starts to implement a unit, from the coordinator or from
+  `steward coder`. It commits; steward pushes its branch and opens its flight.
+- **reviewer** — a session steward starts to judge one flight at one head, from the coordinator or
+  from `steward review`. It returns a verdict and
   writes nothing.
 
 ## Steward and its parts
@@ -48,10 +49,10 @@ Where a file defines the thing, the entry names it, and the file is the authorit
 - **steward** — the product: the scripts, prompts and workflow files in this repository, which a
   project installs. *Formerly: the harness, the engine, the workflow.*
 - **project** — a repository that uses steward. This repository is both steward and a project.
-- **ATC** (air traffic control) — steward's dispatch scripts, `scripts/dispatch/`, which hold no
-  model. ATC runs a rotation: it decides which flights get a reviewer, starts sessions, pushes and
-  opens a coder's flight, posts verdicts, and has the pilot request landing. *Formerly: the
-  dispatcher.*
+- **ATC** (air traffic control) — the coordinator's other name: the process running on the
+  machine, started with `steward coordinator start` (or `steward atc start`), which handoffs go to
+  and which coordinates coding, review and landing. *Formerly: steward's dispatch scripts,
+  `scripts/dispatch/`; before that, the dispatcher.*
 - **pilot** — `scripts/dispatch/land.mjs`. It requests landing for one flight once that flight is
   landable, and never merges itself. *Formerly: the lander.*
 - **runway** — `.github/workflows/land-approved.yml` ("Land approved PRs"), the only thing that
@@ -151,8 +152,8 @@ Where a file defines the thing, the entry names it, and the file is the authorit
 
 ## Stopping
 
-- **grounded** — a story whose `blocked:` field is set, with the reason. ATC does not start it.
-  The field keeps the name `blocked` in story files.
+- **grounded** — a story whose `blocked:` field is set, with the reason. Steward does not start it, by
+  `steward coder` or otherwise. The field keeps the name `blocked` in story files.
 - **ground stop** — the point at which steward stops both its coding and its review, when too much
   has stopped without landing. How it is measured is not yet decided
   (`docs/agent-workflow-design.md`, "Defining steward", D1).
@@ -178,13 +179,13 @@ hand-over; for the planning session's, it is the crew's go-ahead.
 
 - **write** a story — the planning session, with the crew.
 - **mark ready** — a flight's author.
-- **take** — a coder taking a ready unit, or (planned) a flight on a go-around. ATC pushes a
+- **take** — a coder taking a ready unit, or (planned) a flight on a go-around. Steward pushes a
   **claim** commit first, so that no other coder takes the same work (`claimPushArgs`,
   `scripts/dispatch/coder.mjs`).
-- **start** a session — ATC, for a coder or a reviewer.
-- **push**, **open** — ATC, for a coder's work; any other session, for its own.
+- **start** a session — steward, for a coder or a reviewer.
+- **push**, **open** — steward, for a coder's work; any other session, for its own.
 - **review** — the reviewer.
-- **post** a verdict — ATC, as a marker comment. **Record** — the gate, as `review/agent`.
+- **post** a verdict — steward, as a marker comment. **Record** — the gate, as `review/agent`.
 - **request landing** — the pilot. **Merge** — the runway only.
 - **retire** — the planning session moving a story to `stories/retired/`.
 

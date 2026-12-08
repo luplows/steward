@@ -39,7 +39,7 @@
  * right outcome. Each is a distinct `status` on the result. A `null` verdict
  * is `no-verdict` only when the pull request's head has moved since the
  * reviewer was handed it; on an unchanged head it is `cannot-review` (ST-37),
- * a failure that stops the rotation (`docs/controller.md`).
+ * a failure that stops the rotation (`scripts/dispatch/rotation.mjs`).
  *
  * Usage:
  *   node scripts/dispatch/review.mjs <pr-number> [--repo owner/name] [--rereview] [--choice <name>]
@@ -186,7 +186,7 @@ export function chooseReviewer(machine, coderModel) {
 }
 
 /**
- * Every choice the reviewer may run, in the order ATC tries them (ST-35/AC-2): the one
+ * Every choice the reviewer may run, in the order steward tries them (ST-35/AC-2): the one
  * `chooseReviewer` picks, then each other choice in `roles.reviewer.available`, in the file's
  * order, whose model differs from every model the coder ran.
  */
@@ -376,7 +376,7 @@ export async function assertReviewableCheckout(dir, sha, repoDir) {
  * Without `choice`, the choices are tried in the order `reviewerCandidates` gives (ST-35/AC-2),
  * each tool's usage read at most once, and the first whose usage is readable and under the limit
  * runs. Every result returned after a session started carries `choice` (`name`, `tool`, `model`,
- * `effort` and `why`: `crew`, `default`, `coder-model` or `usage`) and, when ATC moved off the
+ * `effort` and `why`: `crew`, `default`, `coder-model` or `usage`) and, when steward moved off the
  * choice it would have run, `skipped`: one entry per choice not started, with its `name` and
  * `status` (`over-usage` with `window`, `percent` and `limit`; `usage-unknown` with `reason`).
  * A refusal after every choice was tried carries `skipped` too (ST-35/AC-3).

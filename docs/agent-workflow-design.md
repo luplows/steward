@@ -303,11 +303,11 @@ not always the intended one. Every gate is designed against that, not merely aga
 ## The shape
 
 Two sides, run separately (`outline.md`, "The two sides"). The **review side** reviews any open pull
-request from an author the gate honours, whoever wrote it, and lands what passes. It is built, and
-the controller starts one rotation at a time with one command, `node scripts/dispatch/cli.mjs
-rotation`. The **coding side** takes ready units, and pull requests on a go-around. It is decided
-but not built (**The coding side**, below). Until it is, steward's pull requests are written in the
-crew's own sessions.
+request from an author the gate honours, whoever wrote it, and lands what passes. It is built:
+the coordinator reviews each ready pull request as its head needs a verdict, and `steward rotation`
+runs one rotation by hand. The **coding side** takes ready units, and pull requests on a go-around.
+It is decided but not built (**The coding side**, below). Until it is, steward's pull requests are
+written in the crew's own sessions.
 
 ```
   ┌─ PLANNING (the crew, with the planning session) ───────────┐
@@ -316,14 +316,14 @@ crew's own sessions.
                                  │ a ready unit
   ┌──────────────────────────────▼─────────────────────────────┐
   │  CODING SIDE (decided, not yet built)                      │
-  │  a coder takes the unit; ATC pushes its work and opens     │
+  │  a coder takes the unit; steward pushes its work and opens │
   │  the pull request                                          │
   └──────────────────────────────┬─────────────────────────────┘
                                  │ pull requests: a coder's, or from the crew's
                                  │ own sessions
   ┌──────────────────────────────▼─────────────────────────────┐
-  │  REVIEW SIDE: one rotation per run (the controller)        │
-  │  ATC starts a reviewer for each pull request needing a     │
+  │  REVIEW SIDE: the coordinator, or a rotation run by hand   │
+  │  steward starts a reviewer for each pull request needing a │
   │  verdict, and posts the verdict; the gate records          │
   │  `review/agent`; the pilot requests landing; the runway    │
   │  merges                                                    │
@@ -340,10 +340,10 @@ crew's own sessions.
 | Role | What it is | Model | Writes code? |
 |---|---|---|---|
 | **Planning session** | The session the crew plans with (`docs/planning-session.md`) | The crew's choice | No |
-| **ATC** | Steward's dispatch scripts, `scripts/dispatch/` | **None: scripts** | No |
-| **Controller** | The session that runs ATC's scripts by hand (`docs/controller.md`) | The crew's choice | No |
-| **Coder** | A session ATC starts for one unit | The choice the story's `model:` names, or the machine's coder default when it is `null` | Yes |
-| **Reviewer** | A session ATC starts for one head | The machine's `roles.reviewer` default, never the coder's model (`chooseReviewer`) | **No** (handed no credential) |
+| **Steward's scripts** | `scripts/dispatch/`, run by the coordinator or by a `steward` command | **None: scripts** | No |
+| **Coordinator (ATC)** | The process on the machine that handoffs go to, and that coordinates coding, review and landing (`steward coordinator start`, or `steward atc start`) | **None: scripts** | No |
+| **Coder** | A session steward starts for one unit | The choice the story's `model:` names, or the machine's coder default when it is `null` | Yes |
+| **Reviewer** | A session steward starts for one head | The machine's `roles.reviewer` default, never the coder's model (`chooseReviewer`) | **No** (handed no credential) |
 | **Release review** | The periodic walkthrough of what has landed | The crew's choice | No |
 
 ---
@@ -422,9 +422,9 @@ still reviewed, and the checklist says what that means (`REVIEW.md`, "Every pull
 item 4). That item also accepts `Unit: none` where the only changes to code are to comments and
 test descriptions (owner, 2026-11-16), so that documentation can be corrected wherever it is
 written without a unit. It does not receive the coder's session, summary or reasoning, or any
-commentary from ATC.
+commentary from steward.
 
-Before each review, ATC fetches every branch on `origin` and prunes those deleted there, so that
+Before each review, steward fetches every branch on `origin` and prunes those deleted there, so that
 the reviewer, which may have no network, reads `origin`'s branches from its remote-tracking refs
 (Part 3, "Decided so far", "The reviewer reads `origin`'s branches from a pruned fetch").
 
@@ -464,7 +464,7 @@ message parsed as a Claude reviewer's is (`scripts/dispatch/codex.mjs`).
 ### Recording the verdict
 
 **`review/agent`, a commit status on the head SHA**, is the verdict GitHub sees. `review-gate.yml`
-posts it from ATC's marker comment (**What the gate enforces**, below), and branch protection
+posts it from steward's marker comment (**What the gate enforces**, below), and branch protection
 requires it beside `test`, with `enforce_admins` on (checked 2026-10-14).
 
 Why a status rather than a PR review: GitHub forbids approving your own PR, which deadlocks a
@@ -488,7 +488,7 @@ Properties worth preserving:
 
 ### What the gate enforces
 
-Moved from `REVIEW.md` on 2026-10-13, when it became the checklist only. ATC posts a verdict as
+Moved from `REVIEW.md` on 2026-10-13, when it became the checklist only. Steward posts a verdict as
 one pull request comment that cites the checklist's section and item for each finding, lists every
 section applied or not, and ends with exactly one marker line:
 
@@ -534,7 +534,7 @@ it:
 
 - **Started independently of the work**, so it depends on no session being alive. It runs when
   the crew starts it by hand, or when the pilot, `land.mjs`, requests landing for one pull request
-  (**The controller**, below). The pilot waits until the pull request is landable, requests
+  (**Manual work**, below). The pilot waits until the pull request is landable, requests
   landing, and requests again while it is still open; it never merges itself. Called with `once`
   it waits only for the two events that finish on their own within a known bound, and looks once at
   everything else: a pull request not landable yet is returned as `not-landable`, and a landable
@@ -688,10 +688,10 @@ written (owner, 2026-10-11; Part 3, "Decided so far"). What `outline.md` ("The t
 - **A coder claims its work with a claim commit**, as `claimPushArgs` in
   `scripts/dispatch/coder.mjs` does for a story.
 - **The coder session runs the project's pre-flight check** before its work is pushed. The check is
-  what the project's own instructions name; there is no `check` setting ("Settings", Part 3). ATC
-  does not run it again.
-- **The coder holds no GitHub credential and does not push.** ATC pushes its branch and opens its
-  pull request (**Credential minimalism**, below).
+  what the project's own instructions name; there is no `check` setting ("Settings", Part 3).
+  Steward does not run it again.
+- **The coder holds no GitHub credential and does not push.** Steward pushes its branch and opens
+  its pull request (**Credential minimalism**, below).
 
 The engine's coder runs inside its single loop, with retries on a `block` or red CI (Part 2).
 
@@ -910,7 +910,7 @@ read it without parsing the table.
 ### Why one file per story
 
 - **Atomic.** A story's whole state is one file; two in-flight stories cannot conflict.
-- **Machine-readable.** Frontmatter gives ATC a schema to read and the story lint one to check.
+- **Machine-readable.** Frontmatter gives steward a schema to read and the story lint one to check.
   A single 12 KB prose file gives neither.
 - **Completion is a `git mv`** inside the story's own PR, not a cut-and-paste into an 82 KB
   archive. The move is visible in the diff and checkable by the reviewer.
@@ -958,7 +958,7 @@ duplicated `depends_on` while being able to contradict it.
 **Ordering:** by tier, then lowest id first, with one exception below. Deterministic, needs no
 ordering file, and re-prioritising means editing one file's `tier`.
 
-### Kind is for people, not ATC
+### Kind is for people, not steward
 
 `kind: product | workflow | spike` groups stories for reading — release-review assembly, or
 answering "how much of this batch was tooling." **Nothing in the ordering reads it, or may.** That
@@ -990,7 +990,7 @@ The valve, derived rather than remembered and therefore still deterministic:
 Four properties earn it:
 
 - **Derived from git, not stored.** `git log -1` on the story file gives the age. A restart of
-  ATC cannot reset it — the same reasoning as the retry bound.
+  steward cannot reset it — the same reasoning as the retry bound.
 - **Self-limiting.** Once the aged story dispatches it is no longer the oldest, so the valve stops
   on its own. There is no rate to tune and no way for it to run greedily.
 - **Last-touched, not created.** A story edited last week is being attended to, not starved.
@@ -998,7 +998,7 @@ Four properties earn it:
 - **`fix` is exempt.** A valve that can promote a `later` story ahead of a regression fix is worse
   than the starvation it solves.
 
-ATC records which rule selected the story. Without that, "why did it pick that one" is
+Steward records which rule selected the story. Without that, "why did it pick that one" is
 unanswerable, and a promotion is indistinguishable from broken ordering.
 
 ### The readiness test
@@ -1040,7 +1040,7 @@ deleted rather than relaxed.
 
 ## Execution model
 
-ATC and the sessions it starts run on a crew member's own machine, not in cloud sessions.
+Steward and the sessions it starts run on a crew member's own machine, not in cloud sessions.
 Tower-workshop-paths' first workflow ran in cloud sessions, which had no `gh`, limited network
 egress, could not be reached mid-flight, sometimes died at $0, and were refused ref deletion.
 Running **locally** removes all of that.
@@ -1061,11 +1061,11 @@ Verified on the owner's Windows machine: `claude` CLI 2.1.273, `gh` 2.100.0 auth
 The cost is that the machine must be on. For a small crew that is acceptable, and inspection
 ([watchdog](#watchdog)) covers the case where it isn't.
 
-### ATC is scripts
+### Steward is scripts
 
-**ATC is scripts, with no model in them at all.** They read the story directory, derive state from
-git and `gh`, start `claude -p` sessions, parse their structured output, and post comments. Every
-one of those is deterministic.
+**Steward's own work is scripts, with no model in them at all.** They read the story directory,
+derive state from git and `gh`, start `claude -p` sessions, parse their structured output, and post
+comments. Every one of those is deterministic.
 
 `coder.mjs`, `review.mjs`, `story.mjs`, `land.mjs` and `loop.mjs` work on the project in the working
 directory, not on the checkout they are loaded from: the engine (the scripts and the prompts) and
@@ -1089,7 +1089,7 @@ That is not cryptographic independence — closing that properly still needs a s
 identity — but "read the script and see it cannot fabricate" is a real improvement over "trust the
 orchestrating agent."
 
-ATC reads the plan's usage before it starts a coder or a reviewer session, and starts none when
+Steward reads the plan's usage before it starts a coder or a reviewer session, and starts none when
 either window, the 5-hour one or the weekly one, is at or over the limit the user config
 gives that role (`usageLimits`). When the usage cannot be read, it starts nothing. Claude Code
 reports the usage, with no model call, to `claude -p /usage --output-format stream-json --verbose`.
@@ -1104,36 +1104,36 @@ made and before its checkout: a Codex reviewer's is read with no model call, thr
 `codex app-server`'s `account/rateLimits/read` (`readCodexUsage`, `codex.mjs`), against the same
 reviewer limits.
 
-**Planned (ST-109)** **ATC is the coordinator, and the controller retires** (crew, 2026-11-25).
-"ATC" stops meaning steward's scripts, `scripts/dispatch/`, and becomes the coordinator's other
-name: the process running on the machine, started with `steward coordinator start`, which
-handoffs go to and which coordinates coding, review and landing. `steward atc start`, `status`
-and `stop` are an alias of the `coordinator` commands, which keep their name. Where text used
-"ATC" for the scripts, it says "steward" or names the command that does the work; it keeps "ATC"
-only where the coordinator alone does what it says. The controller retires as a role, and
-`docs/controller.md` with it: manual work is a member of the crew, or a session they ask, running
-`steward` commands, such as `steward review`, `steward land` and `steward rotation`, and the
+**ATC is the coordinator, and manual work has no role of its own** (crew, 2026-11-25; ST-109). "ATC"
+no longer means steward's scripts, `scripts/dispatch/`: it is the coordinator's other name, the
+process running on the machine, started with `steward coordinator start`, which handoffs go to and
+which coordinates coding, review and landing. `steward atc` is an entry of `COMMANDS`
+(`scripts/dispatch/cli.mjs`) that runs the coordinator's module, so `steward atc start`, `status`,
+`stop` and `dismiss` are the `coordinator` commands, which keep their name. Where text used "ATC"
+for the scripts, it says "steward" or names the command that does the work; it keeps "ATC" only
+where the coordinator alone does what it says, as in `.claude/prompts/coder-handoff.md` and the
+provenance lines `publishHandoff` writes. The session a member of the crew asked to run steward's
+scripts by hand is retired as a role, and its instructions with it: manual work is a member of the
+crew, or a session they ask, running `steward` commands (**Manual work**, below), and the
 coordinator reviews and lands a ready pull request, where the project's `land` is `true`. Dated
 records keep their words. Considered and not chosen: keeping "ATC" as the name of the scripts;
-renaming the coordinator's commands to `atc`, in place of an alias; and keeping the controller
-role.
+renaming the coordinator's commands to `atc`, in place of an alias; and keeping that role.
 
-### The controller
+### Manual work
 
-Decided 2026-09-28 by the owner, in tower-workshop-paths, as the dispatcher session; named the
-controller on 2026-10-12 (`glossary.md`). Until ATC runs rotations on a trigger of its own, they
-are started by hand from an agent session a member of the crew has asked to act as controller,
-which relays what the command prints. It is ATC's hands, not a coder or a reviewer: it changes
-nothing itself and decides no verdict. On steward it runs one command, `node
-scripts/dispatch/cli.mjs rotation` (`scripts/dispatch/rotation.mjs`), and `review.mjs --rereview`
-when asked ("Portability", "Decided so far"); in tower-workshop-paths it also ran `coder.mjs` and
-`story.mjs`. The command works as the controller did by hand: one pull request's outcome does not
-stop the others, and only a failure of the rotation itself stops it (owner, 2026-10-12;
-`docs/controller.md`).
+Work the coordinator does not do, or that the crew wants done now, is a member of the crew, or a
+session they ask, running `steward` commands: `steward review <pr-number>` (with `--rereview` for
+a fresh review of a blocked head), `steward land <pr-number>`, `steward rotation`, `steward
+inspect`, `steward coder` and the rest (`COMMANDS`, `scripts/dispatch/cli.mjs`). Such a session
+is not a coder or a reviewer: it changes nothing itself and decides no verdict, and relays what the
+command prints. Until 2026-11-25 this was a role of its own (Part 3 keeps its records, under the
+name the glossary gives as its former one). `steward rotation` (`scripts/dispatch/rotation.mjs`)
+runs one rotation: one pull request's outcome does not stop the others, and only a failure of the
+rotation itself stops it (owner, 2026-10-12).
 
-It runs the command from a worktree of its own, never from the repository's main checkout (decided
-2026-10-06 by the owner, replacing the main checkout). Before each rotation it fetches `origin` and
-checks out `origin/main`, detached, in that worktree, because the command's own modules are loaded
+A manual command runs from a worktree of its own, never from the repository's main checkout (decided
+2026-10-06 by the owner, replacing the main checkout). Before each rotation, fetch `origin` and
+check out `origin/main`, detached, in that worktree, because the command's own modules are loaded
 before its update, so the update alone would leave the scripts as they were. The command refuses a
 checkout with a branch checked out (`requireOwnWorktree`, `scripts/dispatch/loop.mjs`), then fetches
 `origin` and checks out `origin/main`, detached, as the loop's `updateCheckout` does, and stops if
@@ -1148,38 +1148,37 @@ checkout of that repository kept for manual commands,
 brought to `origin`'s `main`, detached, each time. Its settings, Git operations, review worktree and
 inspection are that repository's, and of the invoking checkout only its `origin` is read. Without
 `--repo`, or with the invoking checkout's own repository, the command works in the invoking
-checkout as before. Before this, only the GitHub calls followed `--repo`: run from steward's
-controller worktree for `luplows/playground`, a review threw on a head branch steward's checkout
+checkout as before. Before this, only the GitHub calls followed `--repo`: run from a worktree of
+steward for `luplows/playground`, a review threw on a head branch steward's checkout
 does not have. A manual checkout that cannot be cloned or brought to `main`, or whose `origin` is
 another repository, is refused, naming its path. The coordinator's owned checkouts are never used
 for this. Considered and not chosen: refusing `--repo` from another checkout, which leaves one
-controller unable to serve several projects; reusing the coordinator's owned checkout, which a
+worktree unable to serve several projects; reusing the coordinator's owned checkout, which a
 running coordinator updates and reviews from; and a new clone for each command, which repeats the
 clone on every rotation.
 
-**It may land, and only through the pilot.** The rotation runs `land.mjs`, with `once`, for a pull
-request whose head has an honoured `pass` or `pass-with-observations` verdict, with no further
-go-ahead (owner, 2026-10-12); the pilot itself looks for green CI. A pull request that passed in
-the same rotation lands in it, the pilot waiting for the gate's status, and the rotation prints
-each pull request's line as its step is decided, step 3's lines, then step 4's, then inspection's
-output, and the stop line, if it stopped, last. The controller runs `land.mjs` by itself only for
-one manual request, for the one pull request the crew names (Part 3, "Manual landing and
-review-only installation defaults"). The controller never runs
-`gh workflow run land-approved.yml`, and never merges through the API or any other way. No other
-agent session starts the runway. `AGENTS.md`, "Every session", and `docs/controller.md` state the
-rule; this section is its rationale.
+**Manual work may land, and only through the pilot.** The rotation runs `land.mjs`, with `once`, for
+a pull request whose head has an honoured `pass` or `pass-with-observations` verdict, with no
+further go-ahead (owner, 2026-10-12); the pilot itself looks for green CI. A pull request that
+passed in the same rotation lands in it, the pilot waiting for the gate's status, and the rotation
+prints each pull request's line as its step is decided, step 3's lines, then step 4's, then
+inspection's output, and the stop line, if it stopped, last. `steward land <pr-number>` runs
+`land.mjs` by itself, for the one pull request the crew names (Part 3, "Manual landing and
+review-only installation defaults"). No session runs `gh workflow run land-approved.yml`, or merges
+through the API or any other way, and no agent session starts the runway except through the pilot.
+`AGENTS.md`, "Every session", states the rule; this section is its rationale.
 
 Why this is safe enough:
 
 - **The pilot decides nothing a script would not.** It requests landing only once `review/agent`
   is `success` and the checks `landWhen` names are green on the head, and the runway checks both
-  again. The
-  controller can choose *when* to land, never *whether* a head passed: the verdict is the
+  again. A
+  member of the crew can choose *when* to land, never *whether* a head passed: the verdict is the
   reviewer's, and `review/agent` is posted by `review-gate.yml`.
-- **It is a rule, not a mechanism.** The controller holds the credential of whoever runs it, as
-  ATC does (**Credential minimalism**, below), so nothing but the rule stops it starting the
-  runway some other way. The rule names `land.mjs` because that module's own allowlist permits the
-  one dispatch and no other write.
+- **It is a rule, not a mechanism.** A session running `steward` commands holds the credential
+  of whoever runs it, as steward's scripts do (**Credential minimalism**, below), so nothing but
+  the rule stops it starting the runway some other way. The rule names `land.mjs` because that
+  module's own allowlist permits the one dispatch and no other write.
 
 The rotation also stops if a review changes its worktree: after each review, before the next review
 or the pilot, it checks that `HEAD` is the commit it checked out and that `git status` shows
@@ -1203,9 +1202,9 @@ would be refused. Every result of the pilot is that pull request's outcome, and 
 `sweep-pending` included, which leaves that pull request to a later rotation; considered and not
 chosen: landing nothing more once one is `sweep-pending`.
 
-The crew can tell the controller to hold a pull request back. That is an instruction to the
-session, not part of this design: a pull request whose head passed review lands without a
-go-ahead of its own (owner, 2026-10-12).
+The crew can hold a pull request back by not running `steward land` for it, or, where `land` is
+`true`, by keeping it a draft: a pull request whose head passed review lands without a go-ahead of
+its own (owner, 2026-10-12).
 
 ### Invocation shape
 
@@ -1214,7 +1213,7 @@ Sketches, not literal — the prompts are rendered from files with the story inj
 ```bash
 # Coder — can edit, inside its own worktree, which is the session's working
 # directory (spawn.mjs's required cwd; no --add-dir). It commits and does not push
-# (ATC pushes, OQ-84); gh is neither allowlisted nor authenticated
+# (steward pushes, OQ-84); gh is neither allowlisted nor authenticated
 # (OQ-63). The allowlist, read-only shell utilities included, is
 # coderAllowedTools's alone (OQ-67).
 claude -p "$(render .claude/prompts/coder.md ST-49)" \
@@ -1280,9 +1279,9 @@ Three flags are load-bearing:
   `--permission-mode acceptEdits` covers file edits, and `.claude/settings.json` adds the project's
   npm/npx commands and read-only git — but nothing that writes to the repository, so `git commit` is
   silently **denied**. The coder does the work, runs the suite green, and then cannot commit it.
-  (`git push` was denied the same way until OQ-84 moved the push to ATC, which is why the coder's
-  list now denies it on purpose.) The two flags are a pair — the first decides that nothing may
-  prompt, the second decides what does not need to.
+  (`git push` was denied the same way until OQ-84 moved the push to steward, which is why the
+  coder's list now denies it on purpose.) The two flags are a pair — the first decides that nothing
+  may prompt, the second decides what does not need to.
 
 **The coder's environment holds no GitHub credential**, so `Bash(gh:*)` is not on its list at all
 rather than narrowed: there is no use for it (**Credential minimalism**, below).
@@ -1294,8 +1293,8 @@ enumerated rather than `Bash(git:*)`, so `git push` is not in the allowlist *bef
 The coder's `--disallowedTools` carries the same blanket `"Bash(git push:*)"` as the reviewer's
 (`CODER_DISALLOWED_TOOLS` in `scripts/dispatch/coder-env.mjs`). Before OQ-84 it could not: the
 coder's allowlist granted scoped push patterns, and a deny rule takes precedence over an allow rule,
-so the deny would have shadowed them. The push is now ATC's, `coderAllowedTools` grants none, and
-the deny is a second barrier with nothing to shadow.
+so the deny would have shadowed them. The push is now steward's, `coderAllowedTools` grants none,
+and the deny is a second barrier with nothing to shadow.
 
 **That is defence in depth, not containment.** The same list grants `node`, for
 `review-tools.mjs` and `node -e`, and that is arbitrary execution. It grants no `npm` or `npx`,
@@ -1332,14 +1331,14 @@ The budgets and the timeout were picked from measured spawns (Part 3, "What a sp
 ### Credential minimalism
 
 **The reviewer is handed no GitHub credential, and needs none.** It returns a structured verdict on
-stdout; ATC posts it as a marker comment, and `review-gate.yml` derives the status. `review.mjs`
+stdout; steward posts it as a marker comment, and `review-gate.yml` derives the status. `review.mjs`
 runs it in `coderEnv`'s environment, which holds no GitHub token.
 
-**Handed none, not denied.** The reviewer runs as whoever runs ATC, on a machine where an SSH key
-and a `gh` keyring token are reachable, and its allowlist includes `node`, for `review-tools.mjs`
-and `node -e`, which is arbitrary execution (**Invocation shape**, above). What holds
-it is that nothing in its prompt asks it to post. A prompt that gains one fix per failed run can
-end up asking for exactly that: tower-workshop-paths' reviewer prompt once read *find tokens on
+**Handed none, not denied.** The reviewer runs as whoever runs steward, on a machine where an SSH
+key and a `gh` keyring token are reachable, and its allowlist includes `node`, for
+`review-tools.mjs` and `node -e`, which is arbitrary execution (**Invocation shape**, above). What
+holds it is that nothing in its prompt asks it to post. A prompt that gains one fix per failed run
+can end up asking for exactly that: tower-workshop-paths' reviewer prompt once read *find tokens on
 disk, tell nobody, act with elevated access*, and a reviewer correctly refused it as an injection
 attack. Removing the reviewer's need to post deletes that part of the prompt rather than rewording
 it. Genuinely removing the capability needs a reviewer with no SSH agent, no keyring and no
@@ -1350,41 +1349,41 @@ ST-6's question, a spike (Part 3, "Decided so far", 2026-10-15).
 (`scripts/dispatch/coder-env.mjs`) removes `GH_TOKEN`, `GITHUB_TOKEN` and `GH_ENTERPRISE_TOKEN` from
 its environment and points `GH_CONFIG_DIR` at an empty directory, so nothing it runs, whether
 `gh`, `node -e` or an `npm` script, has a token that could set a commit status, dispatch a
-workflow or write to a pull request. Its allowlist grants no `git push` and denies it. ATC pushes
-its branch and opens its pull request from the title and body it emits (`coder.md`, "You do not
-merge, and you do not open your own PR"). This matters most for the coder, whose goal is a landed
-pull request: with a `repo`-scoped token it could set `review/agent` to `success` on its own head
-and start the runway, which tower-workshop-paths confirmed by probing (OQ-63). Git's own SSH
+workflow or write to a pull request. Its allowlist grants no `git push` and denies it. Steward
+pushes its branch and opens its pull request from the title and body it emits (`coder.md`, "You do
+not merge, and you do not open your own PR"). This matters most for the coder, whose goal is a
+landed pull request: with a `repo`-scoped token it could set `review/agent` to `success` on its own
+head and start the runway, which tower-workshop-paths confirmed by probing (OQ-63). Git's own SSH
 authentication is still within its reach; ST-6, a spike, is to find out how to run coder and
 reviewer sessions where it is not (Part 3, R5, and "Decided so far", 2026-10-15).
 
-**ATC is a trusted user of the one credential** it runs under, and there is no separately scoped
-one. What keeps ATC from clearing its own gate is not credential scope:
+**Steward is a trusted user of the one credential** it runs under, and there is no separately scoped
+one. What keeps steward from clearing its own gate is not credential scope:
 
-- **ATC does not decide the verdict.** It relays a judgement made by a separate session that holds
-  no credential at all. A credential split inside one trusted script buys nothing, because the
+- **Steward does not decide the verdict.** It relays a judgement made by a separate session that
+  holds no credential at all. A credential split inside one trusted script buys nothing, because the
   script holding both halves can always call both.
-- **`review/agent` is posted by `review-gate.yml`, not by ATC**: the workflow reads the marker
-  comment and derives the status. So ATC's output is a *comment*, and enforcement is a GitHub
+- **`review/agent` is posted by `review-gate.yml`, not by steward**: the workflow reads the marker
+  comment and derives the status. So steward's output is a *comment*, and enforcement is a GitHub
   Actions job it does not control.
 - **`land-approved.yml` is started only by the crew, by hand, or when the pilot, `land.mjs`,
   requests landing; no other agent session starts it.** `land.mjs` is the one module that
   starts it. Its own allowlist permits that one dispatch (`main`, with the one input `pr` naming
   its pull request, or for a manual request the three inputs `mode: manual`, `pr` and `head`) and
   no other write, and neither `coder.mjs` nor `review.mjs` imports it. For
-  the controller it is a rule, not a mechanism (**The controller**, above).
+  a session running `steward` commands it is a rule, not a mechanism (**Manual work**, above).
 
 A genuinely separated credential needs a second GitHub identity, which is item 10 of the open
 questions table below and is not built.
 
 ### Watchdog
 
-ATC is scripts, so it cannot lose context, but it can stop, and nothing would notice. Because
-state is derived, a check can compute "is anything stuck?" from branches and pull requests alone,
-independently of ATC. Inspection, as the glossary names it, is that check: one command, `inspect`
-(`scripts/dispatch/inspect.mjs`, run as `node scripts/dispatch/cli.mjs inspect`), which the
-controller runs after each rotation's landings and which a scheduled workflow, `inspection.yml`,
-runs once a day, survives the machine being off, and a project may keep or drop.
+Steward's work is scripts, so it cannot lose context, but it can stop, and nothing would notice.
+Because state is derived, a check can compute "is anything stuck?" from branches and pull requests
+alone, independently of steward. Inspection, as the glossary names it, is that check: one command,
+`inspect` (`scripts/dispatch/inspect.mjs`, run as `node scripts/dispatch/cli.mjs inspect`), which
+`steward rotation` runs after each rotation's landings and which a scheduled workflow,
+`inspection.yml`, runs once a day, survives the machine being off, and a project may keep or drop.
 
 It also checks the observable consequence of branch-protection regression: **did any PR merge
 without a successful `review/agent` status?** A required check vanished silently once. Reading
@@ -1734,7 +1733,7 @@ under the local execution model it no longer matters.
 
 - **More agent roles.** Two roles plus a script is the right complexity.
 - **Agents conversing with each other.** Artifacts only.
-- **A model in ATC.** If it needs judgment, the schema is underspecified.
+- **A model in steward.** If it needs judgment, the schema is underspecified.
 - **Merging without a recorded verdict.**
 - **Coverage-percentage tooling.**
 - **A `develop` trunk.** `main` is the integration trunk.
@@ -1806,8 +1805,8 @@ document", Part 3, "Decided so far"). Each names the outline's section it belong
   owner (2026-10-11). It probably needs to be a setting, for a project that is not built with
   Node, and may look different once coder and reviewer sessions run in containers (R5).
 - **D13. Other triggers for a rotation** ("The two sides"), such as a scheduled task (ST-11) or a
-  GitHub event, left by the owner for a later discussion (2026-10-11). To start with, the
-  controller starts each rotation.
+  GitHub event, left by the owner for a later discussion (2026-10-11). To start with, a rotation
+  was started by hand.
   **Revised by the crew, 2026-10-26:** 0.1 targets unattended review under one authoritative
   local coordinator for explicitly enabled projects. Its activation, control, recovery and
   scheduling stories still need refinement; ST-11's old-loop scheduler is not that contract.
@@ -1922,7 +1921,7 @@ use, as the review side took the engine's reviewer, that part is described in Pa
 6. Dispatcher posts the verdict as a marker comment, and `review-gate.yml` derives
    `review/agent` = `success` on the head SHA from it.
 7. The landing sweep merges it (squash) once the checks `landWhen` names are green. The crew
-   runs the runway by hand, or the crew or the controller (**The controller**, Part 1) runs the
+   runs the runway by hand, or the crew, or a session they ask (**Manual work**, Part 1), runs the
    pilot, `scripts/dispatch/land.mjs` (OQ-50), which waits until the PR is landable, requests
    landing and waits for the merge. `story.mjs` calls `land.mjs`.
    The loop starts the next story only once this one has merged, or stopped with its stop fully
@@ -1996,8 +1995,8 @@ without a dispatcher session in between.
   `scripts/dispatch/loop.mjs`, OQ-109). Between stories `updateCheckout` fetches `origin`, stops with
   status `dirty` if the worktree has anything uncommitted, and otherwise checks out `origin/main`,
   detached. `main` refuses, before fetching or dispatching anything, to run from a checkout that has
-  a branch checked out (`requireOwnWorktree`). The controller's hand-runs also come from a worktree
-  of their own, by rule rather than by that check (**The controller**, above).
+  a branch checked out (`requireOwnWorktree`). Manual commands also run from a worktree of their
+  own, by rule rather than by that check (**Manual work**, above).
 - Stuck stories reach the crew as GitHub issues, one per story (OQ-112), so a
   leftover on one machine is seen from any (decided 2026-10-01 by the owner, who runs the loop on
   two machines). An issue names the machine by a label the crew sets, never its hostname, since

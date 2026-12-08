@@ -50,7 +50,7 @@ readability and must not drift from the files named.
 1. **Never merge without a verdict.** Only the runway merges, and it re-checks that `review/agent`
    is `success` on the head itself before merging (`scripts/land/runway.mjs`, "Belt
    and braces"), rather than trusting branch protection.
-2. **Never push directly to main.** Every push ATC makes is built by `pushArgs` or
+2. **Never push directly to main.** Every push steward makes is built by `pushArgs` or
    `claimPushArgs` in `scripts/dispatch/coder.mjs`, and both refuse `main`
    (`assertPlainBranch`). A coder session may not run `git push` (its allowlist grants none and
    denies it), but it can still reach the owner's SSH key. OQ-73 was scoped to the GitHub token

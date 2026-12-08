@@ -1,6 +1,6 @@
 /**
  * Shared by `review.mjs` and `coder.mjs` (ST-35): trying a role's choices in order until one's tool
- * has usage to spare, and the `Coder:` line ATC keeps at the end of a coder's pull request body.
+ * has usage to spare, and the `Coder:` line steward keeps at the end of a coder's pull request body.
  *
  * Which choices are tried, and in what order, is each role's: the reviewer's (AC-2) and the
  * coder's (AC-6) are built by their own scripts. This module only reads the usage and walks the
@@ -63,7 +63,7 @@ export function coderLineNames(body) {
 
 /**
  * `body` with every line that starts `Coder:` removed, followed by a last line `Coder: <names>`
- * (ST-35/AC-7). The line is ATC's: whatever the coder wrote under that name is dropped.
+ * (ST-35/AC-7). The line is steward's: whatever the coder wrote under that name is dropped.
  */
 export function withCoderLine(body, names) {
   const kept = lines(body).filter((l) => !CODER_LINE_RE.test(l)).join('\n').trimEnd()

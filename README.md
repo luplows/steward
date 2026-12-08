@@ -11,8 +11,8 @@ build, and what is fit to release.
 The crew's [product roadmap](docs/outline.md#product-roadmap) describes the planned milestones
 from 0.1 through 1.0. Those targets are distinct from the implemented behaviour described here.
 
-- **The review side works.** Steward's scripts (ATC) start a reviewer for a pull request, post its
-  verdict, and land the pull request once it passes. Steward's own pull requests land this way.
+- **The review side works.** Steward starts a reviewer for a pull request, posts its
+  verdict, and lands the pull request once it passes. Steward's own pull requests land this way.
   For now a member of the crew starts each run by hand, with one command for the whole review side.
 - **The coding side is built only for approved handoffs.** A member of the crew approves one file or
   Issue at a time (`steward handoff`, below), and the coordinator codes the approved handoffs one at
@@ -586,14 +586,14 @@ result:
 Then it works as the story coder does. The branch is `handoff/<id>-<source>`, named from the
 handoff's ID and its source (the file's path in lower-case letters and digits, or
 `issue-<number>`), so it is the same for every execution of one handoff. An existing local or
-remote branch is refused. ATC makes the claim commit on it and pushes it, creating the branch on
+remote branch is refused. The coordinator makes the claim commit on it and pushes it, creating the branch on
 the remote and never replacing one, before the project's `setup` (read from the revision the
 worktree is made from) runs or the coder starts. It never pushes to `main` and opens no pull
 request. The coder is the user config's default coder choice (or the one its caller names), with
 the same usage limits, time limits, allowed tools and environment as for a story. That environment
 keeps the usual GitHub tokens away from the coder (`coderEnv`), but it is not isolated from the
 machine's other credentials. That is 0.5's.
-and a Codex choice is committed by ATC, with the coder's own commit message when it supplied one (else the PR title) and, like the claim commit, as the git identity of the owned checkout (read once, before the claim). The machine label of the claim commit is `STEWARD_MACHINE_LABEL`, or `TW_MACHINE_LABEL` when that is unset or empty. It does not read a unit's own choice of model.
+and a Codex choice is committed by the coordinator, with the coder's own commit message when it supplied one (else the PR title) and, like the claim commit, as the git identity of the owned checkout (read once, before the claim). The machine label of the claim commit is `STEWARD_MACHINE_LABEL`, or `TW_MACHINE_LABEL` when that is unset or empty. It does not read a unit's own choice of model.
 
 When the coder finishes, the result has `status: "pushed"` with the repository, handoff ID and
 version, the branch, the pushed `headSha`, the session's outcome, the choice that ran (its name,
@@ -601,7 +601,7 @@ tool and model) and `proposedPr`, the title, body and draft flag the coder wrote
 request is `publishHandoff`'s, below. A run that stops short has its own `status`: `claim-failed`,
 `install-failed`, `session-failed`, `nothing-committed`, `uncommitted-changes`,
 `commit-failed`, `push-failed` or `pr-block-invalid` (the branch is pushed, with no description).
-A step that throws once the claim begins (the claim, the setup, starting the session, ATC's commit
+A step that throws once the claim begins (the claim, the setup, starting the session, the coordinator's commit
 or push) is the result of that step's kind, not a throw. A call starts at most one session, and no
 failure starts another. After any failure that started the session, `pr-block-invalid` included,
 the result's `retained` names the worktree (and its branch) when the worktree holds uncommitted
@@ -629,21 +629,21 @@ read, it is a draft with a "Handoff discrepancy" section in its body, and the re
 `discrepancy` (`changed` or `unreadable`, with the reason) is for the crew to act on; the coder's
 work is not redone.
 
-The body is ATC's frame around the coder's text, and the reviewer still reads the unit as it
+The body is the coordinator's frame around the coder's text, and the reviewer still reads the unit as it
 stands now on `main`:
 
-- `Unit:` is ATC's: the original file path on `main` (not where the coder moved the file), or
+- `Unit:` is the coordinator's: the original file path on `main` (not where the coder moved the file), or
   `#<number>`. For an Issue, one `Closes #<number>` follows it. A file has no closing reference.
 - The coder's body is kept as written, verification statements included, except for its outer
-  blank space, its line endings (written as `\n`) and that every `Coder:` line is removed, since ATC never trusts a coder-written one, and
-  that only ATC names the unit: each line that starts `Unit:` is removed whole, and each closing
+  blank space, its line endings (written as `\n`) and that every `Coder:` line is removed, since the coordinator never trusts a coder-written one, and
+  that only the coordinator names the unit: each line that starts `Unit:` is removed whole, and each closing
   keyword followed by an issue reference (`Closes #9`, `fixes owner/name#9`, also inside a quoted
   command) is changed to `Refs`, keeping the reference. The result's `coderLinkLines` gives the
-  coder's original lines removed or changed, empty when none. ATC adds no attribution and removes
+  coder's original lines removed or changed, empty when none. The coordinator adds no attribution and removes
   none the coder wrote.
 - A "Handoff provenance" section gives the handoff's ID, the approved revision, the original path
   and approved `main` SHA (or the Issue's number and its approved title and body fingerprint) and the
-  tool, choice and model that ran, and how many lines of the coder's body ATC removed or
+  tool, choice and model that ran, and how many lines of the coder's body the coordinator removed or
   neutralized, or that it changed none. It says the approved revision is provenance, not the reviewer's
   source of truth; `steward handoff show <id>` has the approved text and version history.
 - The last line is `Coder: model=<id>`, the model that actually ran. The reviewer reads a
@@ -905,7 +905,7 @@ For everyone:
   commits or body carry one (`scripts/dispatch/attribution-check.mjs`), and `.claude/settings.json`
   turns off the attribution Claude Code adds by default. This is steward's own policy. A project
   that uses steward keeps its own: the coder follows that project's instructions, and the pull
-  requests ATC opens there carry the `Coder:` provenance line. Where a project's instructions say
+  requests steward opens there carry the `Coder:` provenance line. Where a project's instructions say
   nothing on attribution, the coder's tool default applies, so a project that wants no AI
   attribution says so in its agent instructions.
 
@@ -913,8 +913,8 @@ For everyone:
 
 The crew is the repository's owner, members and collaborators (`HONOURED_ASSOCIATIONS`,
 `scripts/land/check-author.mjs`). Steward picks up a crew member's pull request once it is marked
-ready: it is reviewed against [`REVIEW.md`](REVIEW.md), and lands once it passes and CI is green
-([`docs/controller.md`](docs/controller.md)), where the project has opted into unattended landing.
+ready: it is reviewed against [`REVIEW.md`](REVIEW.md), and lands once it passes and CI is green,
+where the project has opted into unattended landing ([below](#landing-unattended-and-manual)).
 
 ### Landing: unattended and manual
 

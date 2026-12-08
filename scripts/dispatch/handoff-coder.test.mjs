@@ -96,7 +96,7 @@ async function makeWorld({ files = {}, settings = {} } = {}) {
   return { home, bare, dir, issues: new Map(), requests: [] }
 }
 
-// ST-99/AC-1: the identity ATC commits as is the one configured in the project's owned checkout.
+// ST-99/AC-1: the identity the coordinator commits as is the one configured in the project's owned checkout.
 // Each test world sets its own there, locally, so nothing depends on any other git config.
 const CREW = { name: 'Crew Member', email: 'crew.member@example.com' }
 function setIdentity(cwd, { name = CREW.name, email = CREW.email } = {}) {
@@ -1011,7 +1011,7 @@ describe('ST-91/AC-6: failures are distinct, keep the coder\'s only copy, and ar
   })
 })
 
-describe('ST-99/AC-1: ATC commits as the git identity configured in the owned checkout', () => {
+describe('ST-99/AC-1: the coordinator commits as the git identity configured in the owned checkout', () => {
   const PAT = { name: 'Pat Planner', email: 'pat.planner@example.com' }
   const codexOptions = () => {
     const claude = fakeRun(() => { throw new Error('a Codex choice must not run through spawnSession') })
@@ -1121,7 +1121,7 @@ describe('ST-99/AC-1: ATC commits as the git identity configured in the owned ch
   }
 })
 
-describe('ST-99/AC-2 and AC-9: attribution is the coder\'s, and ATC adds none and removes none', () => {
+describe('ST-99/AC-2 and AC-9: attribution is the coder\'s, and the coordinator adds none and removes none', () => {
   const TRAILER = 'Co-Authored-By: Some Agent <agent@example.invalid>'
   const codexRun = async (world, report) => {
     const id = await approveFile(world)

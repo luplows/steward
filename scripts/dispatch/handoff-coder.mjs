@@ -52,15 +52,15 @@
  *   failed in the model: session-failed (with `outcome`; `not-started` when the session could not be
  *       started, for example its executable could not be run)
  *   failed after a completed session, with the branch not pushed: nothing-committed,
- *       uncommitted-changes, push-failed, commit-failed (ATC's commit of a
+ *       uncommitted-changes, push-failed, commit-failed (the coordinator's commit of a
  *       Codex session's work threw)
  *   failed after the push: pr-block-invalid (the branch is pushed, with no description)
  *   pushed: the branch is on the remote at `headSha`, with `proposedPr`, the coder's parsed
  *       `{ title, body, draft }`, and `choice`, the choice that actually ran
  *
  * A result after a session that ran to its end carries `session`; one for a step that threw (the
- * session could not be started, or ATC's commit or push threw) carries the error as `reason`
- * instead. A failed result after the claim is pushed leaves that claim on the remote. A failed
+ * session could not be started, or the coordinator's commit or push threw) carries the error as
+ * `reason` instead. A failed result after the claim is pushed leaves that claim on the remote. A failed
  * result after the session started also carries `retained` -- `{ repoDir, branch, worktree? }` --
  * when removing what the run made would have destroyed the only copy of the coder's work, whatever
  * the failure, `pr-block-invalid` included: `worktree` (with its `branch`) when the worktree holds
@@ -286,8 +286,8 @@ export async function executeHandoff({
   const repoDir = ownedCheckoutPath(homedir, handoff.repo)
   const branch = handoffBranch(handoff)
 
-  // ST-99/AC-1: the identity ATC commits as in this run, read once from the owned checkout, before
-  // the user config or the usage is read and before anything is claimed.
+  // ST-99/AC-1: the identity the coordinator commits as in this run, read once from the owned
+  // checkout, before the user config or the usage is read and before anything is claimed.
   const who = await readGitIdentity(repoDir)
   if (who.refusal) return result(base, who.refusal.status, { branch, missing: who.refusal.missing, reason: who.refusal.reason })
   const { identity } = who

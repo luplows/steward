@@ -1,6 +1,7 @@
 # Coder prompt
 
-The prompt ATC starts a coder session with, to implement one story. Its
+The prompt steward starts a coder session with, to implement one story:
+`steward coder`, `steward story` and `steward loop` start one. Its
 counterpart is [`reviewer.md`](reviewer.md). What the coder may and may not do,
 and why, are in `docs/agent-workflow-design.md`, "The coding side",
 "Invocation shape" and "Credential minimalism".
@@ -26,7 +27,7 @@ use as `unusedDocumented` (`checkPlaceholderContract`). `{{STORY}}` is
 injected as a bounded block, and the others as plain tokens (`TRUSTED_INLINE`,
 `invocation.mjs`).
 
-The story is given rather than looked up: ATC chooses it, and a coder that went
+The story is given rather than looked up: steward chooses it, and a coder that went
 looking could work from a different or stale copy of the text it is reviewed
 against.
 
@@ -47,14 +48,14 @@ Bash(ls:*) Bash(cat:*) Bash(head:*) Bash(tail:*) Bash(wc:*) Bash(grep:*)
 Bash(diff:*) Bash(cut:*) Bash(pwd:*)
 ```
 
-It has no `git push` and no `gh`: ATC pushes the branch. It holds no GitHub
+It has no `git push` and no `gh`: steward pushes the branch. It holds no GitHub
 credential, since `coderEnv` removes the tokens from its environment and points
-`GH_CONFIG_DIR` at an empty directory. ATC opens its pull request from the
+`GH_CONFIG_DIR` at an empty directory. Steward opens its pull request from the
 title and body it emits at the end of its report, which `parsePrBlock`
 (`scripts/dispatch/outcome.mjs`) reads.
 
 A Codex session runs under `-s workspace-write` instead, which refuses
-`git add`, `git mv` and `git commit`. ATC commits what it leaves in the worktree
+`git add`, `git mv` and `git commit`. Steward commits what it leaves in the worktree
 (`commitSessionWork`, `scripts/dispatch/coder.mjs`), with git's hooks off, and
 the section "If you are running under the Codex CLI", below, says what differs.
 
@@ -97,7 +98,7 @@ the diff, and the story file moved to `stories/done/`.
   or a "Generated with" line. Read what applies, and follow it for your commit messages and for
   `## PR body`: add the attribution when they require it, leave it out when they forbid it, and,
   when they say nothing on it, apply no rule of your own, neither adding attribution nor removing
-  what your tool adds by default. Apply no other rule on it. ATC copies what you write
+  what your tool adds by default. Apply no other rule on it. Steward copies what you write
   unchanged, and adds only the `Coder:` line.
 - **Keep the diff to what the story asks for.** If you find unrelated problems,
   report them rather than fixing them here — scope is `REVIEW.md`, "Integrity",
@@ -136,20 +137,20 @@ the diff, and the story file moved to `stories/done/`.
 
 ## Environment
 
-You are running **on the machine of the member of the crew who runs ATC**, not
+You are running **on the machine of the member of the crew who runs steward**, not
 in a cloud container. Where another document says otherwise, this section is
 right.
 
 - **`gh` is not available to you, and no GitHub API credential is reachable
   from this session** — no `GH_TOKEN`, no `GITHUB_TOKEN`, no working `gh`
   login. That is deliberate: you commit your work and emit the PR body, and
-  ATC pushes your branch and opens the PR. See "You do not merge, and you do
+  steward pushes your branch and opens the PR. See "You do not merge, and you do
   not open your own PR" below.
 - **Network egress is unrestricted.**
 - **Ref deletion works**, but do not delete your branch. The runway deletes a
   pull request's head branch after merging it
   (`scripts/land/delete-merged-heads.mjs`).
-- You are in a git worktree of this repository that ATC made for you, already
+- You are in a git worktree of this repository that steward made for you, already
   on `{{BRANCH}}`. The branch exists already; do not create it.
 
 ## If you are running under the Codex CLI
@@ -158,11 +159,11 @@ The rules above and below are the same for you. These things differ:
 
 - **You run no `git add`, `git mv` or `git commit`**, because your sandbox
   refuses them. Leave your changes in the worktree, and move the story file to
-  `stories/done/` with an ordinary file move, not `git mv`. ATC commits what you
+  `stories/done/` with an ordinary file move, not `git mv`. Steward commits what you
   leave. So your report gives no head SHA, and uncommitted work is not a reason
   to say `draft`. Wherever this prompt says to commit, leave the work in the
   worktree.
-- **Supply the commit message ATC commits your work with**, under a
+- **Supply the commit message steward commits your work with**, under a
   `## Commit message` heading between `## PR body` and `## Open as` in your closing
   block, alone on its line like the other headings:
 
@@ -180,8 +181,8 @@ The rules above and below are the same for you. These things differ:
   Write the whole message as it should be committed, including any attribution this
   repository's agent instructions require for a commit (see "Follow this repository's own
   rules on attribution", above), none when they forbid it, and, when they say nothing, whatever
-  you would write by default. ATC commits the text unchanged and neither adds attribution nor
-  takes it out. Without a `## Commit message` section, or with an empty one, ATC uses your PR
+  you would write by default. Steward commits the text unchanged and neither adds attribution nor
+  takes it out. Without a `## Commit message` section, or with an empty one, steward uses your PR
   title as the commit's subject and writes no body. The `## PR body` ends where
   `## Commit message` begins, so no line of it may be that heading. A Claude Code session commits
   for itself and leaves this section out.
@@ -212,7 +213,7 @@ the same command again unchanged.
 
 Your PR gets a `review/agent` commit status, set pending the moment it opens. A
 separate reviewer session — not you — reads the story and the diff and returns a
-verdict, which ATC posts as a marker comment on the PR.
+verdict, which steward posts as a marker comment on the PR.
 
 **Never post an `<!-- agent-review ... -->` marker on your own PR.** The gate's
 entire value is that something without your context judged the diff against the
@@ -235,8 +236,8 @@ The runway, `land-approved.yml`, lands PRs that are green, verdict-passed and
 conflict-free, one per run. It runs when it is started, not on a schedule, so a
 merge-ready PR may sit for a while — that is expected, not a fault, and not
 yours to chase. You do not merge your own, and neither does the reviewer. Your
-job ends with your work committed and a PR description ready for ATC to use.
-You do not push: ATC does, after your session ends.
+job ends with your work committed and a PR description ready for steward to use.
+You do not push: steward does, after your session ends.
 
 **Commit your work, then end your final report with exactly this block, and
 put nothing after it:**
@@ -252,7 +253,7 @@ put nothing after it:**
 <ready or draft>
 ```
 
-The last line is `ready` or `draft`, alone on its line. ATC opens the PR from
+The last line is `ready` or `draft`, alone on its line. Steward opens the PR from
 that block, and a script reads it: a report that ends any other way (a
 sentence after `## Open as`, a head SHA below the block, `draft` worded as
 "Open as: draft") is rejected, and no PR is opened.
@@ -295,7 +296,7 @@ promise needs and why it cannot be met.
    that someone could answer it without opening this session.
 2. Commit that, and end your final report with the block
    above, with the same question in `## PR body` and `draft` under
-   `## Open as`. ATC opens the PR from that text as a draft, which is what
+   `## Open as`. Steward opens the PR from that text as a draft, which is what
    keeps the runway from landing it.
 3. Say the same thing in your final report, above the block, and stop.
 

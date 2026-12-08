@@ -106,7 +106,7 @@ function parseEnvelope(stdout) {
  *   ## PR body
  *   <the filled template>
  *   ## Commit message        (optional; a Codex coder's, ST-99)
- *   <the message ATC commits its work with>
+ *   <the message steward commits its work with>
  *   ## Open as
  *   draft            (or ready; nothing may follow)
  *

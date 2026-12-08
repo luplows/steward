@@ -31,7 +31,7 @@
  * session that ended `completed`, so the session needs no write access to the
  * remote. A coder run through the Codex CLI (ST-15) cannot commit under its sandbox, so the
  * dispatcher commits what a completed Codex session left (`commitSessionWork`), with git's hooks
- * off and with the commit message the session supplied, and then pushes the same way. Every ATC
+ * off and with the commit message the session supplied, and then pushes the same way. Every steward
  * commit, that one and the claim's, is made as the git identity of the checkout the run works in,
  * read once before anything is claimed (`readGitIdentity`, ST-99). Every result returned after a
  * session has run carries that session's output under `session`.
@@ -39,7 +39,7 @@
  * Every way this can stop short is a distinct `status` on the result, and each
  * leaves a state someone can see: a pushed branch with no pull request, a local
  * branch holding the coder's commits, or nothing at all. It never opens a pull request with a description the coder
- * did not write. The pull request's body ends with a `Coder:` line ATC writes, naming the choices
+ * did not write. The pull request's body ends with a `Coder:` line steward writes, naming the choices
  * that ran on it (ST-35/AC-7).
  *
  * Usage:
@@ -345,12 +345,12 @@ export function badMachineLabelReason(env) {
 }
 
 /**
- * The git identity ATC commits as in the run (ST-99/AC-1): `user.name` and `user.email` as
+ * The git identity steward commits as in the run (ST-99/AC-1): `user.name` and `user.email` as
  * `git config --get` resolves them in `cwd`, the checkout the run works in. Read once, before
  * anything is claimed, and handed to every commit the run makes (`claimBranch`,
  * `commitSessionWork`), so none depends on what is configured when it runs. Resolves
  * `{ identity }` (`{ name, email, env }`, `env` being the four `GIT_AUTHOR_*` and `GIT_COMMITTER_*`
- * variables every ATC commit is run with, so no `author.*` or `committer.*` setting and no inherited
+ * variables every steward commit is run with, so no `author.*` or `committer.*` setting and no inherited
  * variable can change who it is by), or `{ refusal }`, the
  * `no-git-identity` result's `status`, `missing` (the unset or empty keys) and `reason`.
  */
@@ -364,7 +364,7 @@ export async function readGitIdentity(cwd) {
     return {
       refusal: {
         status: 'no-git-identity', missing,
-        reason: `git config ${missing.join(' and ')} ${missing.length === 1 ? 'is' : 'are'} not set in ${cwd}, so ATC has no identity to commit as`,
+        reason: `git config ${missing.join(' and ')} ${missing.length === 1 ? 'is' : 'are'} not set in ${cwd}, so steward has no identity to commit as`,
       },
     }
   }
@@ -437,7 +437,7 @@ export async function pushBranch({ cwd, branch, baseSha, hooksOff = false }) {
  * deleted and moved files, untracked ones included. The commit is made as `identity`
  * (`readGitIdentity`, read before the run claimed anything), runs with git's hooks off and
  * `--no-verify` (ST-15/AC-6), and its message is the coder's own, `message`, exactly as the coder
- * wrote it (`--cleanup=verbatim`), which ATC neither adds to nor removes from: any attribution in
+ * wrote it (`--cleanup=verbatim`), which steward neither adds to nor removes from: any attribution in
  * it is the coder's. Without a `message` the subject is `title`, else `<storyId>: the coder's
  * work`. Resolves `{ committed: false }` when the worktree holds nothing to commit, else
  * `{ committed: true, subject, message }`, `subject` being the message's first line.
@@ -595,7 +595,7 @@ export async function claimBranch(state, { repoDir, tree, branch, mainSha, unitI
  * `roles.coder.available`, in the file's order, whose `strength` is at least its own, each tool's
  * usage read at most once (ST-35/AC-6). Every result returned after a session started carries
  * `choice` (`name`, `tool`, `model`, `effort` and `why`: `crew`, `unit`, `default` or `usage`) and,
- * when ATC moved off the story's choice, `skipped`: one entry per choice not started, with its
+ * when steward moved off the story's choice, `skipped`: one entry per choice not started, with its
  * `name` and `status` (`over-usage` with `window`, `percent` and `limit`; `usage-unknown` with
  * `reason`). A refusal after every choice was tried carries `skipped` too (ST-35/AC-3). The pull
  * request is opened with the `Coder:` line (ST-35/AC-7).
@@ -649,7 +649,7 @@ export async function dispatchCoder({
     return { status: 'bad-machine-label', storyId: chosen.id, branch, reason: badMachineLabelReason(baseEnv) }
   }
 
-  // ST-99/AC-1: the identity ATC commits as, read once here, before anything is claimed.
+  // ST-99/AC-1: the identity steward commits as, read once here, before anything is claimed.
   const who = await readGitIdentity(repoDir)
   if (who.refusal) return { ...who.refusal, storyId: chosen.id, branch }
   const { identity } = who
@@ -756,7 +756,7 @@ export async function dispatchCoder({
     // The coder's flag is honoured exactly, except that a `blocked:` story is
     // always a draft, which is what keeps the sweep off it (AC-8).
     const draft = isBlocked || block.draft
-    // ST-35/AC-7: the `Coder:` line is ATC's; the coder's own is dropped.
+    // ST-35/AC-7: the `Coder:` line is steward's; the coder's own is dropped.
     const pr = await createPullRequest(ctx, {
       title: block.title, body: withCoderLine(block.body, [choice.name]), head: branch, base: BASE, draft,
     })
@@ -821,7 +821,7 @@ async function storyChoiceAt({ repoDir, ref, filename, storyId, machine, named }
  * `strength` is at least `first`'s, whose tool's usage is readable and under the coder's limits. A
  * story never runs on a weaker choice than its own. A choice `named` by the crew is the only one
  * tried, and its refusal carries no `skipped`. Resolves `{ choice, ran }`, `ran` being what the
- * call's results carry (`choice`, and `skipped` when ATC moved), or `{ refusal }`.
+ * call's results carry (`choice`, and `skipped` when steward moved), or `{ refusal }`.
  */
 export async function pickCoderChoice({ machine, first, named, usage, codexUsage, cwd, storyId, extra = { storyId } }) {
   const { available } = machine.roles.coder
@@ -942,7 +942,7 @@ export async function retryStory({
     return { status: 'wrong-branch', storyId, branch, prNumber, reason: `${branch} has no ${filename} with id ${storyId} in stories/ or stories/done/ at its tip on ${REMOTE}, so it is not the branch ${storyId} is worked on` }
   }
 
-  // ST-99/AC-1: the identity ATC commits as, read once here, before anything is made.
+  // ST-99/AC-1: the identity steward commits as, read once here, before anything is made.
   const who = await readGitIdentity(repoDir)
   if (who.refusal) return { ...who.refusal, storyId, branch, prNumber }
   const { identity } = who

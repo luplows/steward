@@ -132,7 +132,7 @@ A release is cut from `main`, or, as a patch release, from the newest release's 
 - **A blocker is fixed or deferred.** A fix lands on `main` first, as any `fix` story, written with
   the crew as `planning-session.md` says, and then comes to the release branch as a pull request
   that cherry-picks its changes outside `stories/`. Its body links the same unit as the fix's pull
-  request, which ATC reads from `main` whatever the base, as it does the checklist (ST-45). A
+  request, which steward reads from `main` whatever the base, as it does the checklist (ST-45). A
   capability the crew defers leaves the release through a pull request into the release branch
   that reverts its changes outside `stories/`, with `Unit: none` and the pull requests it reverts
   named in its body, and stays on `main`. Nothing is tagged while a capability's verdict is
@@ -174,8 +174,8 @@ last pull request.
      is none.
 
    It makes no change to the version or to runtime code. Mark it ready only when the crew accepts
-   the whole batch. The controller reviews and lands it, last of the pull requests into the release
-   branch.
+   the whole batch. It is reviewed and landed through the gate, last of the pull requests into
+   the release branch.
 
 The version is not revised during stabilization. A proposal to change it is exceptional: stop, and
 leave it to a separate decision of the crew. Neither re-cutting the branch nor renegotiating the
