@@ -498,7 +498,7 @@ settles it.
   project needs nothing but the worktree. **Revised 2026-11-25 by the crew (ST-105):** there is no
   `check` setting. The pre-flight check is what the project's own instructions name, which the
   coder already follows; a file with `check` is still accepted, and `upgrade` removes it.
-  - `setup` is run by steward, in the session's environment (`coderEnv`), before a reviewer or
+  - `setup` is run by ATC, in the session's environment (`coderEnv`), before a reviewer or
     a coder session starts, in the checkout that session will use. A failure starts no session.
     The reviewer always gets it, since its narrower commands need what it prepares. **Revised
     2026-10-15 by the owner:** `setup` runs before a coder session only. The reviewer runs no

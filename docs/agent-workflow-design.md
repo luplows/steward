@@ -711,27 +711,29 @@ Unrelated movement of `main` does not revoke approval. ST-2's starvation valve
 remains separate from this approval-order queue; it is not silently retired.
 
 A bounded, project-neutral coder implements the approved snapshot without
-requiring Steward's own `stories/` schema, and the coordinator owns the claim, push and PR.
+requiring Steward's own `stories/` schema, and ATC owns the claim, push and PR.
 The authoritative `Unit:` line names the original file path or Issue, not a
-file's destination on the implementation branch. For Issue handoffs, the coordinator's generated PR
+file's destination on the implementation branch. For Issue handoffs, ATC's generated PR
 also carries exactly one matching `Closes #n` reference. File handoffs carry no automatic
 issue-closing reference. A `Unit:` line or closing reference the coder
-writes does not stop publication. The coordinator removes the coder's `Unit:` lines whole and
-changes its closing keywords before an issue reference to `Refs` before composing the body, gives
-the count in the pull request's provenance and the original lines in its result for the crew, and
-still sends the body only when it names exactly the coordinator's unit (crew, 2026-11-18, after both
-handoffs of the 0.3.0 release review stopped on the `Unit:` line that tower-workshop-paths's pull
-request template asks for, as the template `init` adds to a project without one does). Each approved
-unit is a complete, independently reviewable unit of work; the crew splits larger work before
-handoff instead of authorizing partial implementation. Multi-unit feature tracking and grouped
-handoffs are deferred without a release assignment. The coordinator records the coder's actual model
-as a literal `Coder: model=<id>` token that the reviewer does not remap through later choice
-configuration; older choice-name tokens remain readable. The PR cites the historical approved
-revision as provenance, but the independent reviewer still verifies against the current
-authoritative unit on `main`. Coding is not interrupted to track every mid-session source change,
-and the checks before the claim act on what they read: a change made while they run is not detected
-before the claim (crew, 2026-11-10). A simple post-session mismatch check leaves completed work in a
-draft PR and reports the difference; it does not automatically recode the newer unit.
+writes does not stop publication. ATC removes the coder's `Unit:` lines whole and changes its
+closing keywords before an issue reference to `Refs` before composing the body, gives the count in
+the pull request's provenance and the original lines in its result for the crew, and still
+sends the body only when it names exactly ATC's unit (crew, 2026-11-18, after both handoffs of
+the 0.3.0 release review stopped on the `Unit:` line that tower-workshop-paths's pull request
+template asks for, as the template `init` adds to a project without one does). Each approved unit is a complete, independently reviewable
+unit of work; the crew splits larger work before handoff instead of authorizing partial
+implementation. Multi-unit feature tracking and grouped handoffs are deferred without a
+release assignment. ATC records the coder's actual
+model as a literal `Coder: model=<id>` token that the reviewer does not remap
+through later choice configuration; older choice-name tokens remain readable.
+The PR cites the historical approved revision as provenance, but the independent reviewer still verifies
+against the current authoritative unit on `main`. Coding is not interrupted
+to track every mid-session source change, and the checks before the claim act on
+what they read: a change made while they run is not detected before the claim
+(crew, 2026-11-10). A simple post-session mismatch check
+leaves completed work in a draft PR and reports the difference; it does not
+automatically recode the newer unit.
 
 The existing coordinator remains sequential: service currently due review and landing under their
 present rules, admit one oldest eligible coding handoff, wait for bounded coding and PR publication,
@@ -789,14 +791,14 @@ and say nothing else on it), so its tool's default attribution stays; only attri
 forbids must not appear, and a project that wants none says so (crew, 2026-11-18 and 2026-11-25,
 after every coordinator coder on tower-workshop-paths committed with `Co-Authored-By`). A Claude coder applies that policy to its commits; a Codex coder, which cannot commit,
 supplies the commit message, including any attribution, in an optional `## Commit message`
-section of its closing block, between `## PR body` and `## Open as`, which steward commits
+section of its closing block, between `## PR body` and `## Open as`, which ATC commits
 unchanged (`commitSessionWork`, `parsePrBlock`); with no such section, or an empty one, the
-commit's subject is the PR title, as it was. Proposed PR text is the coder's, too. Steward's
-mechanical claim commits carry no AI attribution: no model authored them. Steward does not interpret
+commit's subject is the PR title, as it was. Proposed PR text is the coder's, too. ATC's
+mechanical claim commits carry no AI attribution: no model authored them. ATC does not interpret
 project instructions, launch an attribution-only model session, or parse natural-language policy.
 It preserves coder-supplied attribution for generated work and PR text unchanged, adds only
 mechanical metadata, and retains the required `Coder:` operational provenance that the reviewer
-reads. Steward's own repository policy is not imposed on clients. Steward's commits, the claim and a
+reads. Steward's own repository policy is not imposed on clients. ATC's commits, the claim and a
 Codex session's work, are made as the git identity (`user.name` and `user.email`) that
 `git config --get` resolves in the checkout the run works in (the owned checkout for a handoff,
 the project's repository for a story), read once before anything is claimed and set, as author and
@@ -816,11 +818,11 @@ general-purpose parser, a fixed neutral `steward` identity, and an identity in t
 
 (crew, 2026-11-10) Steward's own repository adopts pinpoint's rule: no AI attribution anywhere, no
 `Co-Authored-By:` trailer in a commit and no "Generated with" line in a pull request, issue or
-comment, apart from steward's `Coder:` provenance line. `AGENTS.md` states it ("Every pull
-request"). History already on `main` is not rewritten. Considered and not chosen: banning the
-`Coder:` line as well, and keeping attribution. `REVIEW.md` reviews against the rule, a CI check on
-a pull request's commits and body (`scripts/dispatch/attribution-check.mjs`) enforces it, and a
-committed setting (`.claude/settings.json`) stops Claude Code sessions adding their own.
+comment, apart from ATC's `Coder:` provenance line. `AGENTS.md` states it ("Every pull request").
+History already on `main` is not rewritten. Considered and not chosen: banning the `Coder:` line as
+well, and keeping attribution. `REVIEW.md` reviews against the rule, a CI
+check on a pull request's commits and body (`scripts/dispatch/attribution-check.mjs`) enforces it,
+and a committed setting (`.claude/settings.json`) stops Claude Code sessions adding their own.
 
 ## The story artifact
 
