@@ -592,7 +592,7 @@ worktree is made from) runs or the coder starts. It never pushes to `main` and o
 request. The coder is the user config's default coder choice (or the one its caller names), with
 the same usage limits, time limits, allowed tools and environment as for a story. That environment
 keeps the usual GitHub tokens away from the coder (`coderEnv`), but it is not isolated from the
-machine's other credentials. That is 0.5's.
+machine's other credentials. That is 0.6's.
 and a Codex choice is committed by the coordinator, with the coder's own commit message when it supplied one (else the PR title) and, like the claim commit, as the git identity of the owned checkout (read once, before the claim). The machine label of the claim commit is `STEWARD_MACHINE_LABEL`, or `TW_MACHINE_LABEL` when that is unset or empty. It does not read a unit's own choice of model.
 
 When the coder finishes, the result has `status: "pushed"` with the repository, handoff ID and

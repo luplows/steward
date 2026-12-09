@@ -17,7 +17,7 @@ so that long sessions do not delay finding other eligible work.
 ## Acceptance criteria
 
 Provisional until the 0.3 coder and the Open questions establish the concurrency
-contract. This 0.4 draft is not ready for dispatch.
+contract. This 0.5 draft is not ready for dispatch.
 
 - [ ] **AC-1** — Due review, landing, coding and fixing discovery can progress
       while a previously admitted session is deliberately held open.
@@ -47,7 +47,7 @@ Multi-machine operation and adversarial concurrent writers are excluded.
 - `scripts/dispatch/coordinator-scheduler.mjs` currently combines discovery and
   execution; ST-83 and ST-84 preserve that model for 0.2.
 - `docs/outline.md` places the first bounded coding slice in 0.3 and the general
-  concurrency boundary in 0.4.
+  concurrency boundary in 0.5.
 - Crew decision, 2026-11-07: do not build a general concurrency architecture
   merely to support inexpensive automatic landing.
 
