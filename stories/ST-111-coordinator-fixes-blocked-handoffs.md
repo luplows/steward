@@ -88,7 +88,7 @@ that work that keeps failing review stops and comes back to me instead of loopin
 
 - Failed checks. Fixing a pull request whose CI failed is a later story: which failures a fix can
   help, and which it cannot (setup, cancellation, infrastructure), is still to be decided
-  (`docs/outline.md`, 0.4.0).
+  (`docs/outline.md`, 0.5.0).
 - Pull requests that no handoff produced, and steward's own story coder (`retryStory`,
   `scripts/dispatch/story.mjs`), which is not changed.
 - A conflict with `main`, or rebasing the branch. A fix works on the head that was blocked.
@@ -112,7 +112,7 @@ that work that keeps failing review stops and comes back to me instead of loopin
 - `scripts/dispatch/review-eligibility.mjs` keeps a pull request labelled `review-blocked` from
   being reviewed; the gate applies the label at `ROUND_BOUND` blocks
   (`.github/workflows/review-gate.yml`).
-- `docs/outline.md`, "0.4.0 — Automated fixing and discovery/execution separation", is the
+- `docs/outline.md`, "0.5.0 — Automated fixing and discovery/execution separation", is the
   roadmap entry this story refines for review blocks.
 
 ## Open questions

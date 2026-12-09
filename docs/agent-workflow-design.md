@@ -209,7 +209,7 @@ open it. It adds only the files `main` lacks, follows the project's pull request
 neither creating nor merging that pull request activates a project locally. See "Installation
 through a reviewable pull request", Part 3, for what it does and does not guard against.
 
-The roadmap schedules the ST-6 isolation investigation and its resulting implementation for 0.5,
+The roadmap schedules the ST-6 isolation investigation and its resulting implementation for 0.6,
 deliberately after the first coding and fixing slices. Earlier releases retain their resource
 bounds and existing safeguards but must disclose that stronger credential/filesystem isolation
 has not been delivered. Approval-order scheduling in 0.3 applies to explicitly authorized
@@ -269,6 +269,7 @@ admitted review, coding, fixing and landing work, so a long session cannot delay
 due scans. Execution capacity, duplicate prevention, restart and stop semantics
 are work-type-specific. This is a draft to refine after 0.3 coding evidence;
 it does not defer 0.3's bounded execution, duplicate prevention or recovery.
+The crew moved it to 0.5 on 2026-12-08 (`outline.md`, "Product roadmap").
 
 ## Principles
 

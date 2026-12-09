@@ -144,7 +144,7 @@ landing permission. Landing discovery shares the review scan cadence by default;
 per-OS-user landing interval can separate them (ST-83, ST-84). In 0.2, intervals indicate when
 scans are due, not guaranteed execution while previously admitted work is active. Repeated
 bounded landing attempts are acceptable; the runway remains the final gate. General
-scan/execution concurrency is deferred to 0.4.
+scan/execution concurrency is deferred to 0.5.
 
 A bounded `steward upgrade --to v0.2.0` command proposes a draft pull request for a supported
 v0.1.0 installation, preserving client configuration and authorization and refusing modified
@@ -181,7 +181,22 @@ explain the mismatch and safe recovery (ST-98). These stories are separate from,
 the first coding handoff slice. Repository-wide formatting, reviewer revalidation and automated
 upgrade repairs are not 0.3 commitments.
 
-### 0.4.0 — Automated fixing and discovery/execution separation
+### 0.4.0 — Landing by hand for protected paths, and settings clean-up
+
+A pull request that changes a protected path (the workflows, `.claude/`, `steward.config.json` or
+the project's checklist) is reviewed as any other, but lands only when the crew runs
+`steward land` (ST-106). With that check at landing, the coder is no longer restricted by the paths
+it changes (ST-108). Settings ignore a key steward does not know (ST-110); the `check` key, which
+nothing ran, is retired, and `steward upgrade` removes it (ST-105); and a project whose settings say
+nothing about attribution keeps its coder's own default (ST-104). The crew can dismiss finished
+entries from the coordinator's status (ST-103), and `steward atc` is the coordinator's other name
+(ST-109). A project setting its own protected paths (ST-107) is not part of it.
+
+The crew resequenced the roadmap on 2026-12-08: automated fixing and the separation of discovery
+from execution, planned for 0.4.0 until then, move to 0.5.0, and credential isolation to 0.6.0.
+The work that landed after v0.3.0 delivered neither, and ST-85 still has open questions.
+
+### 0.5.0 — Automated fixing and discovery/execution separation
 
 Respond to blocking reviews and qualifying failed checks through bounded correction attempts on
 the existing work, followed by fresh independent review of each changed head. Persist or derive
@@ -193,7 +208,9 @@ Draft ST-85 holds the general coordinator boundary between scheduled discovery a
 long-running execution: work-type-specific capacity, duplicate prevention and restart
 behavior. Its precise concurrency model remains open until evidence from the 0.3 coder.
 
-### 0.5.0 — Credential isolation
+ST-111 refines the fixing of review blocks, for a handoff's pull request.
+
+### 0.6.0 — Credential isolation
 
 Investigate and implement stronger isolation of coding and reviewing agents from machine
 credentials and unrelated files. ST-6 remains the investigation; its findings must lead to
@@ -223,7 +240,7 @@ is retired or silently replaced. Reconcile the remaining overlaps before dispatc
 |---|---|
 | ST-48 | Retains crew-only two-client installation and gate validation. Amended by the crew, 2026-11-02, to cover the installation pull request, activation and automatic review, and to wait on ST-54, ST-56, ST-57 and ST-61; manual evidence alone does not prove all of 0.1.0. |
 | ST-52 | Done: the coordinator's record of its reviews, `~/.steward/state/reviews.json`, applies only to coordinator-dispatched automatic reviews, not manual rotations or reviews. It does not implement counting outcomes and restart (ST-60), exceptional recovery (draft ST-64) or scheduling (ST-61), and no lock surrounds a rotation. |
-| ST-6 | Schedule the owner-run investigation and the implementation it recommends for 0.5. Reconcile earlier coder/scheduler dependencies when those stories are refined; deferring isolation does not mean it already exists. |
+| ST-6 | Schedule the owner-run investigation and the implementation it recommends for 0.6. Reconcile earlier coder/scheduler dependencies when those stories are refined; deferring isolation does not mean it already exists. |
 | ST-11 / ST-12 | Held stories address the old loop's scheduler and retry pause/resume. Reconcile their useful requirements with the new coordinator, resource bounds and restart contracts; do not start the frozen coder loop to satisfy automatic review. |
 | ST-2 | The crew decided 2026-11-08 that its starvation promotion remains held for the legacy tier/id story queue, not the 0.3 handoff queue. Handoffs use original-position FIFO among eligible approvals, including after reapproval. ST-2 is neither dispatched as a 0.3 rule nor silently retired; reconsider its legacy-queue value separately. |
 | ST-53 | Separately refines the pilot's wait behaviour and frozen-loop callers. ST-54 changes authorization, preserves existing wait bounds, and does not consume or resolve ST-53. |
