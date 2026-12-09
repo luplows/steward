@@ -67,6 +67,7 @@ import {
   githubSaid,
   INSPECTION_WORKFLOW,
   ok,
+  projectJson,
   Refusal,
   repoFromRemoteUrl,
   SHA_RE,
@@ -945,7 +946,7 @@ async function run(argv, { cwd, fetch, getToken, tmpRoot, cloneUrl, migrations, 
     throw new Refusal([`${CONFIG_FILE}: must be a JSON object, and is not at ${atMain}.`, settingsRepair, notVerified('settings')].join('\n'))
   }
   const plan = sameCommit ? { config, edits: [], decisions: [] } : planConfig(config, migrations)
-  const proposedConfigText = plan.edits.length === 0 ? configText : `${JSON.stringify(plan.config, null, 2)}\n`
+  const proposedConfigText = plan.edits.length === 0 ? configText : projectJson(plan.config)
   if (plan.edits.length > 0) changes.set(CONFIG_FILE, proposedConfigText)
 
   // The proposed result, validated as the running package reads it.
