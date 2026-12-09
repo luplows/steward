@@ -3107,7 +3107,7 @@ shortened where it is long, so that it can be found there with its date.
   client files. Considered and deferred: repository-wide Prettier enforcement. Not chosen:
   formatting client files automatically or promising to match every custom Prettier
   configuration.
-- **Planned (ST-112)** **Settings an upgrade changes are printed as `init` prints them**
+- **Settings an upgrade changes are printed as `init` prints them**
   (crew, 2026-12-09, after the v0.4.0 release review's walkthrough). When a migration changes a
   project's `steward.config.json`, `upgrade` prints the proposed file with `projectJson`, as `init`
   prints the one it adds, so that it passes the same pinned Prettier's default check; a file no
