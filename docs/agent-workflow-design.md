@@ -3107,6 +3107,13 @@ shortened where it is long, so that it can be found there with its date.
   client files. Considered and deferred: repository-wide Prettier enforcement. Not chosen:
   formatting client files automatically or promising to match every custom Prettier
   configuration.
+- **Settings an upgrade changes are printed as `init` prints them**
+  (crew, 2026-12-09, after the v0.4.0 release review's walkthrough). When a migration changes a
+  project's `steward.config.json`, `upgrade` prints the proposed file with `projectJson`, as `init`
+  prints the one it adds, so that it passes the same pinned Prettier's default check; a file no
+  migration changes is left byte for byte. The first migration, ST-105's, had printed it with
+  `JSON.stringify`, which a project's Prettier check refuses. Not chosen: keeping the project's
+  own formatting of the file, or reading its formatter settings, which no client command does.
 - **Planned (ST-75)** **Post-landing CI limitations are documented for clients**
   (crew, 2026-11-04, after ST-48 client validation). The README and installation PR
   explain that runway merges made with `github.token` do not fire new push workflows.

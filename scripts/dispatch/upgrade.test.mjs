@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import * as prettier from 'prettier'
-import { fillPin, GATE_WORKFLOWS, INSPECTION_WORKFLOW, StepFailure } from './init.mjs'
+import { fillPin, GATE_WORKFLOWS, INSPECTION_WORKFLOW, projectJson, StepFailure } from './init.mjs'
 import { describePin, failureReport, main, MIGRATIONS, parseFlags, planConfig, pullTitle, readTemplate, redact, STEWARD_REPO, templateMapping } from './upgrade.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
@@ -608,6 +608,17 @@ describe('ST-69/AC-7: the project\'s own configuration', () => {
     expect(r.code).toBe(0)
     expect(changedFiles(w, r.opened.head)).not.toContain('steward.config.json')
     expect(r.opened.body).not.toContain('ST-105-remove-check')
+  })
+
+  it('ST-112/AC-2: the settings an upgrade changes are printed as init prints them, and pass the pinned Prettier', async () => {
+    const v030 = { repo: REPO, setup: null, check: null, landWhen: 'all-checks', land: false, unitLinks: ['file', 'issue'], rulesFile: 'REVIEW.md', inspectAfterHours: 24 }
+    const w = world({ config: projectJson(v030) })
+    const r = await runUpgrade(['--to', 'v0.2.0'], w)
+    expect(r.code).toBe(0)
+    const { check: _check, ...expected } = v030
+    const proposed = onBranch(w, r.opened.head, 'steward.config.json')
+    expect(`${proposed}\n`).toBe(projectJson(expected))
+    expect(await prettier.check(`${proposed}\n`, { filepath: 'steward.config.json' })).toBe(true)
   })
 
   it('ST-69/AC-7: a migration applies, is explained in the body, and the file is rewritten for it alone', async () => {
