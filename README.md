@@ -298,8 +298,10 @@ on the target it says so and does nothing. Otherwise it opens one draft pull req
 branch (`steward/upgrade-<pin>`, or `--branch`), that replaces each managed workflow with steward's
 template at the target pin, filled in as `init` fills it. It leaves the project's other files as
 they are, `steward.config.json` and the checklist included, unless a release makes an explicit,
-unambiguous change to one, which the pull request's body explains. It never changes `land`:
-unattended landing stays as the project set it.
+unambiguous change to one, which the pull request's body explains. A `steward.config.json` it
+changes is printed as `init` prints it, in the form Prettier's default options give, so a project
+that formats it otherwise may need to format it again. It never changes `land`: unattended landing
+stays as the project set it.
 
 The upgrade's pull request changes `.github/workflows/`, which is a protected path
 ([above](#landing-unattended-and-manual)), so it lands only by hand, with `steward land

@@ -16,25 +16,25 @@ project's Prettier check, and the file keeps the form ST-74 gave it.
 
 ## Acceptance criteria
 
-- [ ] **AC-1** — When a migration changes the settings, `upgrade` (`scripts/dispatch/upgrade.mjs`,
+- [x] **AC-1** — When a migration changes the settings, `upgrade` (`scripts/dispatch/upgrade.mjs`,
       where it builds `proposedConfigText`) prints the proposed `steward.config.json` with
       `projectJson` (`scripts/dispatch/init.mjs`), reused rather than restated, in place of
       `JSON.stringify(…, null, 2)`. The text it validates with `readSettings` is the text it
       commits.
-- [ ] **AC-2** — A test upgrades a project whose `steward.config.json` is as v0.3.0's `init` wrote
+- [x] **AC-2** — A test upgrades a project whose `steward.config.json` is as v0.3.0's `init` wrote
       it: `repo`, `setup: null`, `check: null`, `landWhen: "all-checks"`, `land`,
       `unitLinks: ["file", "issue"]`, `rulesFile: "REVIEW.md"` and `inspectAfterHours: 24`, in that
       order, printed by `projectJson`. The proposed `steward.config.json` equals those settings
       without `check`, printed by `projectJson`, and passes `prettier.check` with the Prettier
       version `package.json` pins and `filepath: 'steward.config.json'`. The test fails against the
       code before this story.
-- [ ] **AC-3** — When no migration changes the settings, `upgrade` leaves `steward.config.json`
+- [x] **AC-3** — When no migration changes the settings, `upgrade` leaves `steward.config.json`
       as `main` has it, byte for byte, as before. The existing test "ST-105/AC-3: an upgrade of a
       project whose file has no check makes no settings change" still passes, unchanged.
-- [ ] **AC-4** — `README.md`, "Upgrading steward in a project", says that a `steward.config.json`
+- [x] **AC-4** — `README.md`, "Upgrading steward in a project", says that a `steward.config.json`
       the upgrade changes is printed as `init` prints it, in the form Prettier's default options
       give, so a project that formats it otherwise may need to format it again.
-- [ ] **AC-5** — The **Planned (ST-112)** marker in `docs/agent-workflow-design.md`, Part 3,
+- [x] **AC-5** — The **Planned (ST-112)** marker in `docs/agent-workflow-design.md`, Part 3,
       "Decided so far", is removed, with the passage corrected wherever what was built differs.
 
 ## Out of scope
