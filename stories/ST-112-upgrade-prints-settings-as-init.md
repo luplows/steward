@@ -34,6 +34,8 @@ project's Prettier check, and the file keeps the form ST-74 gave it.
 - [ ] **AC-4** — `README.md`, "Upgrading steward in a project", says that a `steward.config.json`
       the upgrade changes is printed as `init` prints it, in the form Prettier's default options
       give, so a project that formats it otherwise may need to format it again.
+- [ ] **AC-5** — The **Planned (ST-112)** marker in `docs/agent-workflow-design.md`, Part 3,
+      "Decided so far", is removed, with the passage corrected wherever what was built differs.
 
 ## Out of scope
 
