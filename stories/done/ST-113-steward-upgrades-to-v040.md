@@ -16,19 +16,19 @@ drops the `check` key that v0.4.0 no longer reads.
 
 ## Acceptance criteria
 
-- [ ] **AC-1** — `review-gate.yml`, `land-approved.yml` and `inspection.yml` in `.github/workflows/`
+- [x] **AC-1** — `review-gate.yml`, `land-approved.yml` and `inspection.yml` in `.github/workflows/`
       are what `steward upgrade --to v0.4.0`, run from steward at `v0.4.0`, writes: each equals
       `fillPin`'s output for `v0.4.0` of the `templates/workflows/` file at that tag, every
       `github:luplows/steward#` reference in them names `v0.4.0`, and none runs
       `node scripts/dispatch/cli.mjs`. `ci.yml` is unchanged.
-- [ ] **AC-2** — `steward.config.json` has no `check` key, and is otherwise as the upgrade printed
+- [x] **AC-2** — `steward.config.json` has no `check` key, and is otherwise as the upgrade printed
       it (`projectJson`, ST-112). Its other values are unchanged.
-- [ ] **AC-3** — The tests that read steward's own workflows name `v0.4.0` where they named
+- [x] **AC-3** — The tests that read steward's own workflows name `v0.4.0` where they named
       `v0.3.0`, and `npm run lint` and `npm test` pass.
-- [ ] **AC-4** — The text that says which tag steward's own workflows run names `v0.4.0`:
+- [x] **AC-4** — The text that says which tag steward's own workflows run names `v0.4.0`:
       `README.md`'s description of this repository's workflows, and `docs/agent-workflow-design.md`
       wherever it states the current pin. Dated records keep the tag they were written with.
-- [ ] **AC-5** — `docs/settings.md`, "This repository's file", shows the file as the upgrade left it,
+- [x] **AC-5** — `docs/settings.md`, "This repository's file", shows the file as the upgrade left it,
       and no longer says that steward's own file keeps `check` until it upgrades.
 
 ## Out of scope

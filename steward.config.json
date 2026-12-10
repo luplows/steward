@@ -1,7 +1,9 @@
 {
   "repo": "luplows/steward",
-  "setup": { "command": "npm ci", "timeoutMinutes": 5 },
-  "check": { "command": "npm run check", "timeoutMinutes": 10 },
+  "setup": {
+    "command": "npm ci",
+    "timeoutMinutes": 5
+  },
   "landWhen": "all-checks",
   "land": true,
   "unitLinks": ["file"],
