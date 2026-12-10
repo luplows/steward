@@ -638,7 +638,7 @@ push that bypasses the gate, and what the reviewer does are not covered. The lis
 into the project's settings as a required key, `protectedPaths`, which `init` writes and `upgrade`
 adds with the list above, and which the runway reads from `main`, so that a pull request changing
 the list is judged by `main`'s. The runway and the coordinator run a pinned release (steward's
-own at v0.3.0), so the restriction takes effect for a project when it upgrades to the release that
+own at v0.4.0), so the restriction takes effect for a project when it upgrades to the release that
 holds it; ST-108's removal of the coder's push refusal ships in the same release, never without it.
 
 Considered and not chosen: keeping a coder from changing protected paths at all, as steward kept
@@ -2934,7 +2934,7 @@ shortened where it is long, so that it can be found there with its date.
     --package=github:luplows/steward#v{{STEWARD_VERSION}} steward <command>`, `init` filling the
     placeholder), not the project's dependencies. Steward's own
     `review-gate.yml`, `land-approved.yml` and `inspection.yml` are those files with the tag filled
-    (`v0.3.0`), so steward runs on itself what it ships, and a test keeps them equal to the thin
+    (`v0.4.0`), so steward runs on itself what it ships, and a test keeps them equal to the thin
     files apart from the tag. Until that conversion they ran the same commands from steward's
     checkout; their `pending` job checked out the pull request's base rather than its merge tree,
     so that it ran no code the pull request changed, and ran `mark-pending` only when the base held
@@ -3863,7 +3863,7 @@ Checked on 2026-10-07 against `main` at `66c578d`:
   `review/agent`. Each of these workflows holds only its triggers, permissions, concurrency,
   environment and the set-up of Node, and runs
   `npx --yes --package=github:luplows/steward#<tag> steward <command>`: steward installed alone at
-  a pinned release tag (`v0.3.0`), not this checkout. They are the files in
+  a pinned release tag (`v0.4.0`), not this checkout. They are the files in
   `templates/workflows/`, which `init` writes with the tag filled, and they check out nothing, so
   `runway` reads the project's `steward.config.json` `landWhen` from `main` through the API.
   Inspection's workflow is the same kind of file; it checks out the project, for its settings.

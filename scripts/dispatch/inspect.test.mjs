@@ -698,7 +698,7 @@ describe('ST-29/AC-8: the workflow', () => {
   it('ST-29/AC-8: is named Inspection and runs the command after checking out the repository', () => {
     expect(text).toMatch(/^name: Inspection$/m)
     expect(text).toMatch(/uses: actions\/checkout@/)
-    expect(text).toMatch(/run: npx --yes --package=github:luplows\/steward#v0\.3\.0 steward inspect$/m)
+    expect(text).toMatch(/run: npx --yes --package=github:luplows\/steward#v0\.4\.0 steward inspect$/m)
     expect(text.indexOf('actions/checkout')).toBeLessThan(text.indexOf('steward inspect'))
     expect(text).toMatch(/GH_TOKEN: \$\{\{ github\.token \}\}/)
   })
