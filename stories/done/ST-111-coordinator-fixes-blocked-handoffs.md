@@ -94,6 +94,7 @@ that work that keeps failing review stops and comes back to me instead of loopin
 - A conflict with `main`, or rebasing the branch. A fix works on the head that was blocked.
 - Running a fix beside review or another coding session. ST-85 holds concurrency.
 - Changing review, the gate, `review-blocked`, or landing.
+- **After review:** A branch deleted on `origin` between a fix's last read of it and its push, which the push may create again and record as `pushed` (AC-3, AC-4); the push is not made conditional on the blocked head still being there (crew, 2026-12-10). Follow-up: none.
 
 ## Constraints
 
