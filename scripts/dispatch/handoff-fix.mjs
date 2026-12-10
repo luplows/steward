@@ -370,7 +370,9 @@ export async function executeFix({
         await commitSessionWork({ cwd: tree, storyId: handoff.id, title: titleOf(block), message: commitMessageOf(block), identity })
       }
       // AC-4: the branch is read on origin again just before the push, so that a branch moved or
-      // deleted during the session is neither overwritten nor made again: nothing is pushed.
+      // deleted during the session is neither overwritten nor made again: nothing is pushed. A
+      // deletion between this read and the push is not caught (the story's Out of scope, after
+      // review): the push makes the branch again.
       step = 'push'
       const tipNow = await readRemoteTip(repoDir, branch)
       if (tipNow !== blocked) {
