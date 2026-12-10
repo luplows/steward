@@ -94,7 +94,8 @@ Where a file defines the thing, the entry names it, and the file is the authorit
   **merges**.
 - **holding** — a flight that has passed review but is not yet cleared, such as one whose checks
   are still running. A later rotation tries again.
-- **go-around** — a flight sent back by a `block`, for a coder to fix.
+- **go-around** — a flight sent back by a `block`, for a coder to fix. The coordinator fixes a
+  handoff's pull request that way, a bounded number of times (`scripts/dispatch/handoff-fix.mjs`).
 - **landable** — what the pilot waits for before requesting landing: not a draft, no
   `review-blocked`, `review/agent` `success` on the head, and the checks the project's `landWhen`
   names green on the head, and a `mergeable_state` GitHub would merge in (`land.mjs`'s header).
@@ -179,7 +180,7 @@ hand-over; for the planning session's, it is the crew's go-ahead.
 
 - **write** a story — the planning session, with the crew.
 - **mark ready** — a flight's author.
-- **take** — a coder taking a ready unit, or (planned) a flight on a go-around. Steward pushes a
+- **take** — a coder taking a ready unit, or a flight on a go-around. Steward pushes a
   **claim** commit first, so that no other coder takes the same work (`claimPushArgs`,
   `scripts/dispatch/coder.mjs`).
 - **start** a session — steward, for a coder or a reviewer.

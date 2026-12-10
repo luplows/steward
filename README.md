@@ -16,9 +16,10 @@ from 0.1 through 1.0. Those targets are distinct from the implemented behaviour 
   For now a member of the crew starts each run by hand, with one command for the whole review side.
 - **The coding side is built only for approved handoffs.** A member of the crew approves one file or
   Issue at a time (`steward handoff`, below), and the coordinator codes the approved handoffs one at
-  a time and opens a pull request for each branch it pushes. The coordinator picks no unit from a
-  project's backlog and fixes no pull request: other pull requests are written by people, or in
-  their own agent sessions.
+  a time and opens a pull request for each branch it pushes, and, a bounded number of times, has a
+  coder fix that pull request when a review blocks it (see "A fix of a handoff's pull request",
+  below). The coordinator picks no unit from a project's backlog and fixes no other pull request:
+  other pull requests are written by people, or in their own agent sessions.
 - **Another project can use the review side.** Run `steward init` in the project's checkout (see
   "Setting up another project", below). It asks what it needs, creates the labels, and opens a
   draft pull request adding the files the gate needs, for the crew to review and merge. Nothing of
@@ -665,8 +666,9 @@ true or false), `head-moved` (with the tip found, or `null`), `head-unverified`,
 The coordinator is one long-running process per OS user, across that user's terminals and activated
 projects, that schedules their automatic reviews until it is stopped, and discovers the pull
 requests unattended landing may consider, and asks for their landing, and codes the handoffs the
-crew has approved. It reviews, discovers, requests landing and codes approved handoffs, nothing
-more: it runs no rotation, inspects nothing, and starts no fixer or story coder. It lands only where
+crew has approved. It reviews, discovers, requests landing, codes approved handoffs and fixes the
+pull requests they produced when a review blocks them, nothing more: it runs no rotation, inspects
+nothing, and starts no story coder or fixer of any other pull request. It lands only where
 a project's `main` has `land: true`, by asking the pilot, which the runway then follows; it merges
 nothing itself. Verdicts go through the existing gate.
 
@@ -796,6 +798,41 @@ the handoff's record, with the admission cleared, in one write:
   the coordinator admits no more coding until it is restarted, `status` says why, and reviews and
   landing carry on. A selection that fails (an unreadable file, for instance) is not this: it is
   reported, and the next scan selects again.
+
+**A fix of a handoff's pull request.** The coding turn first looks for one, in
+[`scripts/dispatch/handoff-fix.mjs`](scripts/dispatch/handoff-fix.mjs), and only when there is none
+codes the next handoff, so a fix is admitted ahead of a pending handoff and still one coding session
+runs at a time. A fix is a coder fixing the branch of a pull request a handoff produced after a
+review blocked it, so that the findings are acted on without the crew restarting the work. The
+coordinator starts one only for the pull request of a `completed` handoff (its `completion`) that
+is open, not a draft and not labelled `review-blocked`, whose latest honoured verdict at its
+current head is a `block`, whose honoured blocks since the label's latest removal number fewer than
+the gate's bound (`ROUND_BOUND` in `scripts/land/apply-review-blocked.mjs`, 3), and whose head has
+no fix recorded. A pull request no handoff produced is never fixed. The handoff's approval is what
+authorizes it, so no new approval is asked for, and it takes the one coding admission under the
+same usage limits as a handoff's coder; among fixes, the pull request blocked longest ago comes
+first. The count is read from GitHub each time, so it survives a restart. A fix works in a fresh
+worktree of the owned checkout at the head that was blocked, on the pull request's existing branch,
+and starts the handoff coder on the approved text with a retry section giving the round, the rounds
+remaining after it (none for the last fix) and the verdict's findings. Steward pushes what it
+committed as a fast-forward of the blocked head, never forced, and replaces the pull request's body
+with one built as the first was, so its `Unit:` line, closing reference and provenance are
+steward's; the title, the draft state and the labels do not change. The new head is reviewed as
+any head is. If the branch has moved on `origin` since the block, nothing is pushed. In one locked
+write, before anything starts, the handoff's record gains the fix (`fixes`: its ID, the pull
+request, the blocked head, the round and the time), and when the run ends the same entry gains
+`pushed` with the new head, `no-change` (the coder committed nothing) or `stopped` with the reason.
+A head with any recorded fix is not fixed again; a run refused before it started, for the usage or
+a read that failed, removes its entry, as a handoff's own admission is cleared, and a later turn
+tries again. A `start` that finds a fix with no ending marks it `interrupted` and runs nothing.
+`status` shows a fix under way (the project, pull request and round), lists each pull request whose
+latest fix ended `no-change`, `stopped` or `interrupted`, and each open pull request at the bound
+(the bound's count, or `review-blocked` on it), saying what happened; `steward handoff list` and
+`show` give each fix of a handoff with its outcome. Dismissing the handoff hides these entries from
+`status`, as it hides the handoff, and changes nothing the coordinator does. A member of the crew
+who pushes to the branch, removes `review-blocked` or closes the pull request needs no other
+command: a new head blocked again is a new head, and a removal of the label restarts the count.
+Failed checks are not fixed.
 
 A coordinator that ends during coding leaves its handoff `admitted`. The next `start`, with the
 reviews' interruption below, moves each `admitted` handoff to `interrupted`, with the branch the

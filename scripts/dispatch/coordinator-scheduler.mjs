@@ -35,6 +35,9 @@
  * of an attempt beyond the fields below, so a later scan, or a restarted coordinator, may try the
  * same head again.
  *
+ * A coding turn first fixes a blocked pull request of a completed handoff, when there is one
+ * (`handoff-fix.mjs`, ST-111), and otherwise codes the oldest eligible handoff.
+ *
  * When `coding` is given (ST-93), each pass ends with one coding turn (unless coding is blocked, as
  * below, or a scan came due during the pass, which is run first and before any coding),
  * `coding.turn` (`codeNextHandoff`, `handoff-coding.mjs`), after the due scans, review turns and
@@ -84,6 +87,13 @@
  *                    and, for `blocked`, `evidence`, `{ outcome, branch, headSha, pr, retained }`,
  *                    what the run is known to have left when its ending could not be written;
  *                    only with `coding`
+ *   fixActive        { repo, handoffId, pr, round, roundsRemaining, headSha, admissionId, admittedAt } of
+ *                    the fix of a handoff's pull request under way (ST-111), or null; only with
+ *                    `coding`. While one is, `nextScanAt` is null. `lastCoding` has how it ended, as
+ *                    `fix-pushed`, `fix-no-change` or `fix-stopped`, with `pr`
+ *   fixesAtBound     [{ repo, handoffId, number, headSha, reason }] the latest selection found fixed no
+ *                    more: the pull request carries `review-blocked` or is at the round bound;
+ *                    only with `coding`
  *   codingProblem    why no handoff is coded: `blocked`'s reason, which lasts until a restart, or a
  *                    selection's failure, which lasts until a later turn selects; or null. Only
  *                    with `coding`
@@ -106,6 +116,8 @@ import { readSettings as readProjectSettings } from './settings.mjs'
 
 const USAGE_REFUSALS = ['over-usage', 'usage-unknown']
 const PASSING = ['pass', 'pass-with-observations']
+// How a fix of a handoff's pull request (ST-111) ends, as `codeNextFix` resolves it.
+const FIX_ENDINGS = ['fix-pushed', 'fix-no-change', 'fix-stopped']
 // The longest delay `setTimeout` takes; a longer one would fire at once.
 const MAX_TIMER_MS = 2 ** 31 - 1
 
@@ -493,7 +505,7 @@ export async function scheduleReviews({
    * other ending waits for the next scan. A throw from the turn blocks coding, and no more.
    */
   const codeTurn = async () => {
-    const turnReport = (fields) => report(fields.codingActive ? { ...fields, nextScanAt: null, ...(separateLanding && { nextLandingScanAt: null }) } : fields)
+    const turnReport = (fields) => report(fields.codingActive || fields.fixActive ? { ...fields, nextScanAt: null, ...(separateLanding && { nextLandingScanAt: null }) } : fields)
     let outcome
     try {
       outcome = await coding.turn({ admit: coordinator.admit, report: turnReport })
@@ -517,7 +529,7 @@ export async function scheduleReviews({
       return false
     }
     report({ lastCoding, codingProblem: null })
-    return ['completed', 'stopped', 'held'].includes(status)
+    return ['completed', 'stopped', 'held', ...FIX_ENDINGS].includes(status)
   }
 
   // When each kind of scan is next due, in milliseconds since the epoch. Landing shares the review

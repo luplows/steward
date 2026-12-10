@@ -78,7 +78,16 @@ const COMPLETION_KEYS = ['admissionId', 'at', 'branch', 'headSha', 'pr', 'draft'
 const STOP_KEYS = ['admissionId', 'at', 'outcome', 'reason', 'branch', 'headSha', 'pr', 'retained']
 /** The statuses a crew member may dismiss, and so the only ones whose record may carry `dismissedAt`. */
 const DISMISSIBLE_STATUSES = ['completed', 'stopped', 'interrupted']
-const EXTRA_STATUSES = { hold: HOLD_STATUSES, admission: ['admitted'], completion: ['completed'], stop: ['stopped', 'interrupted'], dismissedAt: DISMISSIBLE_STATUSES }
+const EXTRA_STATUSES = { hold: HOLD_STATUSES, admission: ['admitted'], completion: ['completed'], stop: ['stopped', 'interrupted'], fixes: ['completed'], dismissedAt: DISMISSIBLE_STATUSES }
+/**
+ * The fixes of a completed handoff's pull request (ST-111), `fixes`, oldest first. An entry is
+ * written when the coordinator admits the fix, with the first keys, and gains the second when the
+ * run ends (`handoff-fix.mjs`). An entry with no ending is a fix under way, or one a `start` finds
+ * and marks `interrupted`.
+ */
+const FIX_KEYS = ['id', 'pr', 'headSha', 'round', 'at']
+const FIX_END_KEYS = ['outcome', 'endedAt', 'newHeadSha', 'reason']
+export const FIX_OUTCOMES = ['pushed', 'no-change', 'stopped', 'interrupted']
 const RECORD_KEYS = ['id', 'order', 'repo', 'source', 'status', 'version', 'approvedAt', 'text', 'provenance', 'history']
 const HISTORY_KEYS = ['version', 'approvedAt', 'text', 'provenance']
 const COMMIT_RE = /^[0-9a-f]{40}$/
@@ -160,6 +169,28 @@ function completionProblem({ completion }) {
   return null
 }
 
+/** Why `record.fixes` is not what the coordinator writes for the fixes of a pull request (ST-111), or null. */
+function fixesProblem({ fixes }) {
+  const shape = `must be a list of fixes, each with ${FIX_KEYS.join(', ')} and, once it ended, ${FIX_END_KEYS.join(', ')}`
+  if (!Array.isArray(fixes)) return shape
+  const ids = new Set()
+  for (const fix of fixes) {
+    const ended = isObject(fix) && 'outcome' in fix
+    if (!sameKeys(fix, ended ? [...FIX_KEYS, ...FIX_END_KEYS] : FIX_KEYS) || !isText(fix.id) || !isPr(fix.pr) || !isSha(fix.headSha)
+      || !Number.isSafeInteger(fix.round) || fix.round < 0 || !isTimestamp(fix.at) || ids.has(fix.id)) {
+      return `${shape}, with a unique ID, the pull request, the blocked head, the round and the time`
+    }
+    ids.add(fix.id)
+    if (!ended) continue
+    if (!FIX_OUTCOMES.includes(fix.outcome) || !isTimestamp(fix.endedAt) || !(fix.newHeadSha === null || isSha(fix.newHeadSha))
+      || !(fix.reason === null || isText(fix.reason)) || (fix.outcome === 'pushed') !== (fix.newHeadSha !== null)
+      || (['stopped', 'interrupted'].includes(fix.outcome) && fix.reason === null)) {
+      return `has a fix whose ending is not ${FIX_END_KEYS.join(', ')}: an outcome (${FIX_OUTCOMES.join(', ')}), when it ended, the new head only for pushed, and a reason for stopped and interrupted`
+    }
+  }
+  return null
+}
+
 /** Whether `retained` is null or the work a run kept: `{ repoDir, branch?, worktree? }`. */
 const keptOk = (retained) => retained === null || (isObject(retained) && isText(retained.repoDir)
   && Object.keys(retained).every((key) => ['repoDir', 'branch', 'worktree'].includes(key) && isText(retained[key])))
@@ -236,7 +267,7 @@ export function readHandoffs(file) {
     const at = `record ${i + 1}`
     const extras = isObject(record) ? Object.keys(EXTRA_STATUSES).filter((key) => key in record) : []
     if (!sameKeys(record, [...RECORD_KEYS, ...extras])) {
-      throw bad(`${at} must have exactly ${RECORD_KEYS.join(', ')}, and \`hold\`, \`admission\`, \`completion\`, \`stop\` or \`dismissedAt\` only as steward wrote them`)
+      throw bad(`${at} must have exactly ${RECORD_KEYS.join(', ')}, and \`hold\`, \`admission\`, \`completion\`, \`stop\`, \`fixes\` or \`dismissedAt\` only as steward wrote them`)
     }
     const idMatch = typeof record.id === 'string' ? ID_RE.exec(record.id) : null
     if (!Number.isSafeInteger(record.order) || record.order < 1 || idMatch === null || Number(idMatch[1]) !== record.order) {
@@ -253,7 +284,7 @@ export function readHandoffs(file) {
         throw bad(`${at}'s hold must be ${HOLD_KEYS.join(' and ')}: a reason, and the time it was held`)
       }
     }
-    const coding = [['admission', admissionProblem], ['completion', completionProblem], ['stop', stopProblem]]
+    const coding = [['admission', admissionProblem], ['completion', completionProblem], ['stop', stopProblem], ['fixes', fixesProblem]]
     for (const [key, problem] of coding) {
       if (!extras.includes(key)) continue
       if (!EXTRA_STATUSES[key].includes(record.status)) {
@@ -558,8 +589,24 @@ export function reportLines(r) {
   ]
 }
 
+/**
+ * The fixes of the pull request of `h` (ST-111), oldest first, as `steward coordinator status`,
+ * `list` and `show` give them: `{ handoffId, repo, unit, pr, round, headSha, at, outcome,
+ * newHeadSha, reason, endedAt }`. `outcome` is `running` for a fix with no ending in the record.
+ */
+export const fixReports = (h) => (h.fixes ?? []).map((f) => ({
+  handoffId: h.id, repo: h.repo, unit: describeSource(h.source), pr: f.pr, round: f.round, headSha: f.headSha, at: f.at,
+  outcome: f.outcome ?? 'running', newHeadSha: f.newHeadSha ?? null, reason: f.reason ?? null, endedAt: f.endedAt ?? null,
+}))
+
+/** One fix of `fixReports`, in a line. */
+export const fixLine = (r) => `fix: round ${r.round} of pull request #${r.pr.number}, blocked at head ${r.headSha}: ${r.outcome}${r.newHeadSha === null ? '' : `, new head ${r.newHeadSha}`}${r.reason === null ? '' : ` (${r.reason})`} (${r.endedAt ?? r.at})`
+
 /** The lines `list` and `show` give under a handoff the coordinator has taken. */
-const codingLines = (h, evidence) => (['admitted', 'completed', 'stopped', 'interrupted'].includes(h.status) ? reportLines(codingReport(h, evidence)) : [])
+const codingLines = (h, evidence) => [
+  ...(['admitted', 'completed', 'stopped', 'interrupted'].includes(h.status) ? reportLines(codingReport(h, evidence)) : []),
+  ...fixReports(h).map(fixLine),
+]
 
 /** The coordinator's evidence under `homedir`, or `[]` and a note through `out` when unreadable. */
 function evidenceOf(homedir, out) {

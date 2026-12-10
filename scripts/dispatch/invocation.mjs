@@ -221,7 +221,7 @@ export const RETRY_SOURCES = ['review', 'ci']
  * coder's allowlist grants no push (`coderAllowedTools`), and telling it to push
  * invited a denied `git push`, as in #133's round 2.
  */
-export function retrySection({ round, roundsRemaining, findings, branch, source = 'review', storyMoved = true }) {
+export function retrySection({ round, roundsRemaining, findings, branch, source = 'review', storyMoved = true, hasStory = true }) {
   if (!RETRY_SOURCES.includes(source)) throw new Error(`retry.source must be one of ${RETRY_SOURCES.join(', ')}`)
   checkCount('round', round)
   checkCount('roundsRemaining', roundsRemaining)
@@ -241,9 +241,9 @@ export function retrySection({ round, roundsRemaining, findings, branch, source 
     '- Your branch already exists and already carries your earlier commits. Continue on it.',
     '- A pull request for that branch already exists. Do not try to open another; you cannot open one in any case. Commit on the existing branch and the pull request updates.',
     `- Commit on \`${branch}\` and stop. Do not push: the dispatcher pushes the branch after your session ends, and pushing is denied to you.`,
-    storyMoved
+    ...(hasStory ? [storyMoved
       ? '- The story file has already been moved to `stories/done/` on that branch. Do not move it again.'
-      : '- The story file has not been moved to `stories/done/` on that branch yet. Move it there with `git mv` once the work is done, as the instructions above say.',
+      : '- The story file has not been moved to `stories/done/` on that branch yet. Move it there with `git mv` once the work is done, as the instructions above say.'] : []),
     '- The `## PR body` you emit will **replace** the existing description, not be appended to it. Write it complete, covering the whole change so far, not only what this round changed. Keep all three sections of `.github/pull_request_template.md` (What changed, Verification, Docs check): a replacement that drops one is a missing section, and review blocks on it.',
     '',
     source === 'ci'
@@ -339,6 +339,8 @@ export function renderReviewerPrompt({ promptTemplate, repo, unit, branch, pr, r
  *                   `{{REVIEW_TOOLS}}` (ST-40)
  *   retry          coder only, optional: { round, roundsRemaining, findings, source, storyMoved }
  *                   (`source` is 'review' or 'ci'; `storyMoved` is false when the story file is still under stories/)
+ *   handoffRetry   coder with a handoff only, optional: { round, roundsRemaining, findings, source } (ST-111);
+ *                   the retry section of a fix of the handoff's pull request, with no story file in it
  *   baseEnv         the environment to derive the process environment from
  *   emptyGhConfigDir  coder only: see `coderEnv`
  *   model, effort  required: the role's choice from the user config (ST-34)
@@ -405,6 +407,10 @@ export function buildInvocation(options) {
 
   let { text: prompt } = renderBounded(promptTemplate, values)
   if (retry) prompt = `${prompt}\n\n${retrySection({ ...retry, branch })}\n`
+  // ST-111: a fix of a handoff's pull request. A handoff takes no `retry` (a story's), and has no story file.
+  if (role === 'coder' && handoff && options.handoffRetry) {
+    prompt = `${prompt}\n\n${retrySection({ ...options.handoffRetry, branch, hasStory: false })}\n`
+  }
 
   return { args, env, prompt }
 }

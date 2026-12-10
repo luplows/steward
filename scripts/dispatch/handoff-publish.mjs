@@ -166,6 +166,33 @@ export function composeHandoffBody({ handoff, proposedPr, coder, discrepancy, to
 }
 
 /**
+ * The body of a handoff's pull request, steps 4 and 5 of the module's header, for `publishHandoff`
+ * and for the replacement of the body after a fix (`handoff-fix.mjs`, ST-111): the `Unit:` line, the
+ * closing reference and the provenance are steward's, and the coder's own are taken out first
+ * (ST-102). `proposedPr` is the coder's `{ title, body, draft }`, `choice` the choice that ran,
+ * `token` its `Coder:` token, `unitLinks` the project's current setting and `discrepancy` `null` or
+ * the source comparison's. Resolves `{ ok: true, body, coder, coderLinkLines }`, or `{ ok: false,
+ * status, reason }`, `status` being `unit-link-refused` or `unit-link-ambiguous`. Pure.
+ */
+export function buildHandoffBody({ handoff, proposedPr, choice, token, unitLinks, discrepancy }) {
+  if (!unitLinks.includes(handoff.source.kind)) {
+    return { ok: false, status: 'unit-link-refused', reason: `${handoff.repo}'s unitLinks, ${JSON.stringify(unitLinks)}, no longer include "${handoff.source.kind}"` }
+  }
+  const coder = { tool: choice.tool, choice: choice.name, model: choice.model }
+  const { body: coderBody, coderLinkLines } = withoutCoderLinks(proposedPr.body)
+  const body = composeHandoffBody({
+    handoff, proposedPr: { ...proposedPr, body: coderBody }, coder, discrepancy, token, changed: coderLinkLines.length,
+  })
+  const found = findUnitLink(body, unitLinks)
+  const wanted = handoff.source.kind === 'file' ? { type: 'file', target: handoff.source.path } : { type: 'issue', target: handoff.source.number }
+  const closing = handoff.source.kind === 'issue' ? 1 : 0
+  if (found.kind !== 'link' || found.unread === true || found.type !== wanted.type || found.target !== wanted.target || closingCount(body) !== closing) {
+    return { ok: false, status: 'unit-link-ambiguous', reason: `the body would not name exactly ${unitText(handoff)} as its unit under unitLinks ${JSON.stringify(unitLinks)}: ${JSON.stringify(found)}` }
+  }
+  return { ok: true, body, coder, coderLinkLines }
+}
+
+/**
  * Publishes the coding result `pushed`, per the module's header.
  *
  *   pushed       the `pushed` result of `executeHandoff`
@@ -240,23 +267,10 @@ export async function publishHandoff({
     } catch (error) {
       return fail('unit-link-refused', `the project's current settings cannot be read: ${error.message}`)
     }
-    if (!unitLinks.includes(handoff.source.kind)) {
-      return fail('unit-link-refused', `${handoff.repo}'s unitLinks, ${JSON.stringify(unitLinks)}, no longer include "${handoff.source.kind}"`)
-    }
-
-    // 5. AC-2, AC-3, AC-4, AC-6: the body, checked as the reviewer will read it. The coder's own
-    // unit links are taken out first (ST-102); the check below still decides.
-    const coder = { tool: choice.tool, choice: choice.name, model: choice.model }
-    const { body: coderBody, coderLinkLines } = withoutCoderLinks(proposedPr.body)
-    const body = composeHandoffBody({
-      handoff, proposedPr: { ...proposedPr, body: coderBody }, coder, discrepancy, token, changed: coderLinkLines.length,
-    })
-    const found = findUnitLink(body, unitLinks)
-    const wanted = handoff.source.kind === 'file' ? { type: 'file', target: handoff.source.path } : { type: 'issue', target: handoff.source.number }
-    const closing = handoff.source.kind === 'issue' ? 1 : 0
-    if (found.kind !== 'link' || found.unread === true || found.type !== wanted.type || found.target !== wanted.target || closingCount(body) !== closing) {
-      return fail('unit-link-ambiguous', `the body would not name exactly ${unitText(handoff)} as its unit under unitLinks ${JSON.stringify(unitLinks)}: ${JSON.stringify(found)}`)
-    }
+    // 5. AC-2, AC-3, AC-4, AC-6: the body, checked as the reviewer will read it.
+    const built = buildHandoffBody({ handoff, proposedPr, choice, token, unitLinks, discrepancy })
+    if (!built.ok) return fail(built.status, built.reason)
+    const { body, coder, coderLinkLines } = built
     const draft = proposedPr.draft || discrepancy !== null
     let pr
     try {

@@ -78,8 +78,9 @@ import { homedir as osHomedir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { scheduleReviews } from './coordinator-scheduler.mjs'
+import { codeNextFix, interruptFixes } from './handoff-fix.mjs'
 import { codeNextHandoff, interruptAdmissions } from './handoff-coding.mjs'
-import { codingReport, codingState, describeSource, evidencePath, handoffsPath, keptWhere, readEvidence, readHandoffs, reportLines } from './handoff.mjs'
+import { codingReport, codingState, describeSource, evidencePath, fixReports, handoffsPath, keptWhere, readEvidence, readHandoffs, reportLines } from './handoff.mjs'
 import { classifyResult, interruptRunning, readReviews, reviewsPath } from './review-admission.mjs'
 import { FULL_HEAD_SHA } from './review-eligibility.mjs'
 import { REPO_RE } from './settings.mjs'
@@ -370,6 +371,17 @@ async function start({ homedir, env, spawnFn, pollMs, waitMs, out, err }) {
     const where = admission?.branch ?? `${repo}'s branches`
     out(`interrupted: the previous coordinator ended without writing how its coding of ${id}, ${describeSource(source)} of ${repo}, ended. It is not coded again automatically, and nothing was resumed, stopped or removed. Inspect ${where} on ${repo}, any pull request from it, and any worktree it left (\`git worktree list\` in the project's owned checkout). \`steward handoff list\` shows it.`)
   }
+  let interruptedFixes
+  try {
+    interruptedFixes = interruptFixes({ homedir })
+  } catch (error) {
+    err(`The coordinator did not start: it could not read or update the fixes in its approved handoffs, ${handoffsPath(homedir)}. ${error.message}`)
+    err('Nothing was started.')
+    return 1
+  }
+  for (const { handoff, fix } of interruptedFixes) {
+    out(`interrupted: the previous coordinator ended without writing how its fix of pull request #${fix.pr.number} of ${handoff.id} on ${handoff.repo}, blocked at head ${fix.headSha}, ended. That head is not fixed again, and nothing was resumed, stopped or removed. Inspect ${handoff.completion?.branch ?? `${handoff.repo}'s branches`} on ${handoff.repo} and any worktree it left (\`git worktree list\` in the project's owned checkout). \`steward handoff show ${handoff.id}\` shows it.`)
+  }
   if (record !== null) {
     out(`The previous coordinator, process ${record.pid}, started ${record.startedAt}, ended without removing its record; replacing that record.`)
     rmSync(file, { force: true })
@@ -400,7 +412,7 @@ async function start({ homedir, env, spawnFn, pollMs, waitMs, out, err }) {
 }
 
 /** The lines `status` adds to its first, for the fields in `result`. */
-function statusLines({ intervalMinutes, landingScanIntervalMinutes, nextScanAt, nextLandingScanAt, landingCandidates, awaitingManualLanding, active, landingActive, lastLanding, lastOutcome, usage, recordsProblem, projectProblems, landingProblems, failedHeads: failed, reviewsProblem, dismissalsProblem, codingActive, lastCoding, codingProblem, coding, handoffsProblem }) {
+function statusLines({ intervalMinutes, landingScanIntervalMinutes, nextScanAt, nextLandingScanAt, landingCandidates, awaitingManualLanding, active, landingActive, lastLanding, lastOutcome, usage, recordsProblem, projectProblems, landingProblems, failedHeads: failed, reviewsProblem, dismissalsProblem, codingActive, fixActive, fixAttention, fixesAtBound, lastCoding, codingProblem, coding, handoffsProblem }) {
   const pull = ({ repo, number, headSha }) => `${repo} pull request #${number}, head ${headSha ?? 'unknown'}`
   const lines = []
   if (intervalMinutes !== undefined) lines.push(`Scan interval: ${intervalMinutes} minutes.`)
@@ -410,6 +422,7 @@ function statusLines({ intervalMinutes, landingScanIntervalMinutes, nextScanAt, 
   if (active) lines.push(`Reviewing: ${pull(active)}.`)
   if (landingActive) lines.push(`Landing: ${pull(landingActive)}.`)
   if (codingActive) lines.push(`Coding: ${codingActive.handoffId} of ${codingActive.repo}, on branch ${codingActive.branch}, since ${codingActive.admittedAt}. No scan runs until it ends.`)
+  if (fixActive) lines.push(`Fixing: ${fixActive.repo} pull request #${fixActive.pr.number} of ${fixActive.handoffId}, round ${fixActive.round} (${fixActive.roundsRemaining} after it), blocked at head ${fixActive.headSha}, since ${fixActive.admittedAt}. No scan runs until it ends.`)
   if (landingCandidates?.length > 0) {
     lines.push('Landing candidates found by the latest landing scan:')
     for (const candidate of landingCandidates) lines.push(`  ${pull(candidate)}`)
@@ -438,6 +451,12 @@ function statusLines({ intervalMinutes, landingScanIntervalMinutes, nextScanAt, 
     const kept = known.retained ? keptWhere(known.retained) : null
     lines.push(`  Known of it: ${[`outcome ${known.outcome}`, known.branch && `branch ${known.branch}`, known.headSha && `head ${known.headSha}`, known.pr && `pull request #${known.pr.number} ${known.pr.url}`, kept && `work kept at ${kept}`].filter(Boolean).join(', ')}.`)
   }
+  for (const r of fixAttention ?? []) {
+    lines.push(`Fix ${r.outcome}: ${r.repo} pull request #${r.pr.number} of ${r.handoffId}, round ${r.round}, blocked at head ${r.headSha}, at ${r.endedAt}${r.reason === null ? '' : `: ${r.reason}`}. That head is not fixed again; a new head, pushed by the crew, is.`)
+  }
+  for (const r of fixesAtBound ?? []) {
+    lines.push(`Not fixed again: ${r.repo} pull request #${r.number} of ${r.handoffId}, head ${r.headSha}: ${r.reason}.`)
+  }
   if (codingProblem) lines.push(`No handoff is coded: ${codingProblem}`)
   if (usage) lines.push(`No more reviews until the next scan: ${usage.status}: ${usage.reason}.`)
   if (recordsProblem) lines.push(`No automatic review starts: the project records cannot be read: ${recordsProblem}`)
@@ -459,8 +478,33 @@ function statusLines({ intervalMinutes, landingScanIntervalMinutes, nextScanAt, 
   return lines
 }
 
+/**
+ * What the crew is told of fixes of handoffs' pull requests (ST-111), from the records and from
+ * `reported`, what the running coordinator reported: `{ fixAttention }`, the latest fix of each
+ * pull request whose fix ended `no-change`, `stopped` or `interrupted`, and `fixesAtBound`,
+ * `reported`'s, each without those of a dismissed handoff. Reads only.
+ */
+function fixWork(homedir, reported) {
+  let handoffs
+  try {
+    ;({ handoffs } = readHandoffs(handoffsPath(homedir)))
+  } catch {
+    return {} // `codingWork` says the records cannot be read.
+  }
+  const live = handoffs.filter((h) => h.dismissedAt === undefined)
+  const attention = live.flatMap((h) => {
+    const latest = new Map(fixReports(h).map((r) => [r.pr.number, r]))
+    return [...latest.values()].filter((r) => ['no-change', 'stopped', 'interrupted'].includes(r.outcome))
+  })
+  return {
+    ...(attention.length > 0 && { fixAttention: attention }),
+    ...(reported.fixesAtBound !== undefined && { fixesAtBound: reported.fixesAtBound.filter((e) => live.some((h) => h.id === e.handoffId)) }),
+  }
+}
+
 function status(json, { homedir, out }) {
-  const result = { ...describe(homedir), ...failedHeads(homedir), ...codingWork(homedir) }
+  const described = describe(homedir)
+  const result = { ...described, ...failedHeads(homedir), ...codingWork(homedir), ...fixWork(homedir, described) }
   if (json) {
     out(JSON.stringify(result))
     return 0
@@ -534,6 +578,15 @@ async function stop({ homedir, pollMs, waitMs, out, err }) {
   return 0
 }
 
+/**
+ * The coordinator's one coding turn (ST-111): the fix of a handoff's blocked pull request when one
+ * is to be fixed, which is admitted ahead of a pending handoff, and otherwise the next handoff.
+ */
+export const codingTurn = (homedir, { fix = codeNextFix, code = codeNextHandoff } = {}) => async (args) => {
+  const fixed = await fix({ homedir, ...args })
+  return fixed.status === 'none' ? code({ homedir, ...args }) : fixed
+}
+
 /** The detached coordinator process itself: schedules reviews until stopped, then exits. */
 async function run(homedir, intervalMinutes, landingMinutes) {
   try {
@@ -541,7 +594,7 @@ async function run(homedir, intervalMinutes, landingMinutes) {
     const coordinator = runCoordinator({ homedir, fields: { intervalMinutes, ...landingFields } })
     scheduleReviews({
       homedir, coordinator, intervalMinutes, landing: { intervalMinutes: landingMinutes, attempt: {} },
-      coding: { turn: (args) => codeNextHandoff({ homedir, ...args }) },
+      coding: { turn: codingTurn(homedir) },
     })
     const failure = await coordinator.done
     return failure ? 1 : 0
