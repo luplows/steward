@@ -369,7 +369,13 @@ export async function executeFix({
         step = 'commit'
         await commitSessionWork({ cwd: tree, storyId: handoff.id, title: titleOf(block), message: commitMessageOf(block), identity })
       }
+      // AC-4: the branch is read on origin again just before the push, so that a branch moved or
+      // deleted during the session is neither overwritten nor made again: nothing is pushed.
       step = 'push'
+      const tipNow = await readRemoteTip(repoDir, branch)
+      if (tipNow !== blocked) {
+        return stopped('branch-moved', `${branch} on ${REMOTE} is ${tipNow ?? 'gone'} since the session started, not the head ${blocked} that was blocked, so nothing was pushed`, { session, ...ran })
+      }
       const push = await pushBranch({ cwd: tree, branch, baseSha: blocked, hooksOff: viaCodex })
       if (push.status === 'nothing-committed' && push.paths.length === 0) {
         return { status: 'no-change', reason: 'the coder committed nothing, so nothing was pushed', session, ...ran }

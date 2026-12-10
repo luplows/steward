@@ -553,7 +553,7 @@ describe('ST-111/AC-3: the fix run', () => {
     expect(git(w.bare, 'rev-parse', `refs/heads/${w.branch}`)).toBe(moved)
   })
 
-  it('ST-111/AC-3: a branch that moves while the coder works is not overwritten: the push is refused and the fix is stopped', async () => {
+  it('ST-111/AC-3, AC-4: a branch that moves while the coder works is not overwritten: nothing is pushed and the fix is stopped', async () => {
     const w = world()
     const { result, replaced } = await run(w, (options) => {
       writeFileSync(path.join(w.seed, 'other.txt'), 'crew')
@@ -562,9 +562,20 @@ describe('ST-111/AC-3: the fix run', () => {
       git(w.seed, 'push', '-q', w.bare, w.branch)
       return commitFix(options)
     })
-    expect(result).toMatchObject({ status: 'stopped', outcome: 'push-failed' })
+    expect(result).toMatchObject({ status: 'stopped', outcome: 'branch-moved' })
     expect(replaced).toHaveLength(0)
     expect(git(w.bare, 'rev-parse', `refs/heads/${w.branch}`)).toBe(git(w.seed, 'rev-parse', 'HEAD'))
+  })
+
+  it('ST-111/AC-4: a branch deleted on origin while the coder works is not made again: nothing is pushed and the fix is stopped', async () => {
+    const w = world()
+    const { result, replaced } = await run(w, (options) => {
+      git(w.seed, 'push', '-q', w.bare, '--delete', w.branch)
+      return commitFix(options)
+    })
+    expect(result).toMatchObject({ status: 'stopped', outcome: 'branch-moved', reason: expect.stringContaining('gone') })
+    expect(replaced).toHaveLength(0)
+    expect(git(w.bare, 'branch', '--list', w.branch)).toBe('')
   })
 
   it('ST-111/AC-3: a coder that commits nothing ends no-change, pushes nothing and replaces no body', async () => {
