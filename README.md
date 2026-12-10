@@ -822,16 +822,21 @@ any head is. If the branch has moved on `origin` since the block, nothing is pus
 write, before anything starts, the handoff's record gains the fix (`fixes`: its ID, the pull
 request, the blocked head, the round and the time), and when the run ends the same entry gains
 `pushed` with the new head, `no-change` (the coder committed nothing) or `stopped` with the reason.
-A head with any recorded fix is not fixed again; a run refused before it started, for the usage or
-a read that failed, removes its entry, as a handoff's own admission is cleared, and a later turn
-tries again. A `start` that finds a fix with no ending marks it `interrupted` and runs nothing.
+A head with any recorded fix is not fixed again, whatever its outcome. The usage limits are read
+before the entry is written: a fix over them, or whose usage cannot be read, is not admitted and
+records nothing, and a later turn admits it. Once the entry is written, any other refusal ends it
+`stopped`. A local branch of the pull request's name that an earlier fix left, holding work it
+could not push, is renamed `steward-kept/<branch>/<fix id>` before the next fix, keeping that work.
+A `start` that finds a fix with no ending marks it `interrupted` and runs nothing.
 `status` shows a fix under way (the project, pull request and round), lists each pull request whose
 latest fix ended `no-change`, `stopped` or `interrupted`, and each open pull request at the bound
-(the bound's count, or `review-blocked` on it), saying what happened; `steward handoff list` and
+(the bound's count, or `review-blocked` on it), saying what happened, and each pull request that
+could not be read on the last scan; `steward handoff list` and
 `show` give each fix of a handoff with its outcome. Dismissing the handoff hides these entries from
 `status`, as it hides the handoff, and changes nothing the coordinator does. A member of the crew
 who pushes to the branch, removes `review-blocked` or closes the pull request needs no other
-command: a new head blocked again is a new head, and a removal of the label restarts the count.
+command: a new head blocked again is a new head, which is fixed if the count allows, and a removal
+of the label restarts the count. Pushing a new head does not restart the count.
 Failed checks are not fixed.
 
 A coordinator that ends during coding leaves its handoff `admitted`. The next `start`, with the

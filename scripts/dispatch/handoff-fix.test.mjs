@@ -89,12 +89,13 @@ function fakeGithub(pulls) {
 const OPEN = (h, headSha = BLOCKED, extra = {}) => ({ state: 'open', draft: false, headRef: h.completion.branch, headSha, labels: [], ...extra })
 const blockedPull = (h, comments, { pull = {}, removals = [] } = {}) => ({ pull: OPEN(h, BLOCKED, pull), comments, removals })
 
+const PICKED = { ok: true, machine: {}, choice: { name: 'sonnet', tool: 'claude', model: 'sonnet' }, ran: {} }
 const turn = (home, github, { execute, ...over } = {}) => {
   const exec = vi.fn(execute ?? (async () => ({ status: 'pushed', headSha: 'c'.repeat(40) })))
   const reports = []
   const admitted = { count: 0 }
   const go = (extra = {}) => codeNextFix({
-    homedir: home, now, newId: () => `fix-${++counter}`, execute: exec, selectOptions: { github },
+    homedir: home, now, newId: () => `fix-${++counter}`, execute: exec, pick: async () => PICKED, selectOptions: { github },
     admit: (job) => { admitted.count += 1; Promise.resolve().then(job); return true },
     report: (fields) => reports.push(fields),
     ...over, ...extra,
@@ -171,6 +172,19 @@ describe('ST-111/AC-1: which pull requests are fixed', () => {
     expect(listed.map((e) => [e.handoffId, e.number])).toEqual([['H-1', 11], ['H-2', 12]])
     expect(listed[0].reason).toContain('review-blocked')
     expect(listed[1].reason).toContain(`${ROUND_BOUND} blocking verdicts`)
+    // Only a removal of the label starts the count again: a new head does not.
+    expect(listed[1].reason).toContain('only removing review-blocked starts the count again, and a new head does not')
+    expect(listed[1].reason).not.toMatch(/pushes to the branch/)
+  })
+
+  it('ST-111/AC-5: a pull request that cannot be read is reported, with the problem, and the turn goes on to handoffs', async () => {
+    const home = homeWith([h])
+    const failing = { pull: async () => { throw new Error('GitHub answered 502') }, comments: async () => [], removals: async () => [] }
+    const t = turn(home, failing)
+    const result = await t()
+    expect(result).toMatchObject({ status: 'none', problem: expect.stringContaining('GitHub answered 502') })
+    expect(t.reports.find((r) => r.fixProblems).fixProblems).toEqual([{ repo: REPO, handoffId: 'H-1', number: 11, reason: 'GitHub answered 502' }])
+    expect(t.exec).not.toHaveBeenCalled()
   })
 
   it('ST-111/AC-6: after a removal of review-blocked the count starts again, and a fix is admitted at the bound\'s count', async () => {
@@ -205,7 +219,7 @@ describe('ST-111/AC-1: which pull requests are fixed', () => {
   it('ST-111/AC-2: a fix is admitted before an eligible pending handoff, and a pending handoff is coded when there is none', async () => {
     const home = homeWith([h, handoffRecord({ order: 2, repo: REPO })])
     const code = vi.fn(async () => ({ status: 'completed', handoffId: 'H-2' }))
-    const fixTurn = (github) => (args) => codeNextFix({ ...args, now, execute: async () => ({ status: 'pushed', headSha: 'c'.repeat(40) }), selectOptions: { github } })
+    const fixTurn = (github) => (args) => codeNextFix({ ...args, now, pick: async () => PICKED, execute: async () => ({ status: 'pushed', headSha: 'c'.repeat(40) }), selectOptions: { github } })
     const admit = (job) => { Promise.resolve().then(job); return true }
     const viaTurn = (github) => {
       const turnFn = codingTurn(home, { fix: (args) => fixTurn(github)(args), code })
@@ -280,14 +294,26 @@ describe('ST-111/AC-4: one fix per blocked head, recorded first', () => {
     expect(fixesOf(other)[0].reason).toContain('work kept')
   })
 
-  it('ST-111/AC-4: a refusal before anything started clears the entry, so a later turn fixes the head', async () => {
+  it('ST-111/AC-2, AC-4: a fix the usage limits refuse is not admitted and records nothing, and a later turn admits it', async () => {
     const home = homeWith([h])
     let refuse = true
-    const t = turn(home, github(), { execute: async () => (refuse ? { status: 'retry-later', reason: 'over-usage' } : { status: 'pushed', headSha: 'c'.repeat(40) }) })
-    expect(await t()).toMatchObject({ status: 'retry-later', reason: 'over-usage' })
+    const t = turn(home, github(), { pick: async () => (refuse ? { ok: false, retryable: true, status: 'over-usage', reason: 'over-usage: the session window is at 99%' } : PICKED) })
+    expect(await t()).toMatchObject({ status: 'retry-later', reason: expect.stringContaining('over-usage') })
     expect(fixesOf(home)).toBeUndefined()
+    expect(t.exec).not.toHaveBeenCalled()
     refuse = false
     expect(await t()).toMatchObject({ status: 'fix-pushed' })
+    expect(t.exec.mock.calls[0][0].picked).toBe(PICKED)
+  })
+
+  it('ST-111/AC-4: once the fix is recorded, a refusal that may pass is recorded stopped, and the head is not fixed again', async () => {
+    const home = homeWith([h])
+    const t = turn(home, github(), { execute: async () => ({ status: 'stopped', outcome: 'pull-request-unreadable', reason: 'pull request #11 cannot be read: GitHub answered 502' }) })
+    expect(await t()).toMatchObject({ status: 'fix-stopped' })
+    expect(fixesOf(home)).toHaveLength(1)
+    expect(fixesOf(home)[0]).toMatchObject({ outcome: 'stopped', reason: expect.stringContaining('pull-request-unreadable') })
+    expect(await t()).toMatchObject({ status: 'none' })
+    expect(t.exec).toHaveBeenCalledTimes(1)
   })
 
   it('ST-111/AC-4: an admitted fix found by start is marked interrupted and not run again', async () => {
@@ -385,6 +411,27 @@ describe('ST-111/AC-5: status, list and show', () => {
       expect(text).toContain(`fix: round 1 of pull request #11, blocked at head ${BLOCKED}: pushed, new head ${'c'.repeat(40)}`)
       expect(text).toContain(`fix: round 2 of pull request #11, blocked at head ${'d'.repeat(40)}: no-change (the coder committed nothing)`)
     }
+  })
+
+  it('ST-111/AC-5: dismissing the handoff hides its running fix from status, and the problems of reading its pull request', async () => {
+    const home = homeWith([completed(1, { dismissedAt: '2026-12-09T10:00:00.000Z' })])
+    const coordinator = runCoordinator({ homedir: home, pollMs: 10 })
+    coordinator.report({
+      fixActive: { repo: REPO, handoffId: 'H-1', pr: h.completion.pr, round: 1, roundsRemaining: 1, headSha: BLOCKED, admissionId: 'fix-1', admittedAt: '2026-12-02T11:00:00.000Z' },
+      fixProblems: [{ repo: REPO, handoffId: 'H-1', number: 11, reason: 'GitHub answered 502' }],
+    })
+    const json = await statusOf(home)
+    expect(json.fixActive).toBe(null)
+    expect(json.fixProblems).toEqual([])
+    const text = await statusText(home)
+    expect(text).not.toContain('Fixing:')
+    expect(text).not.toContain('Not considered for a fix')
+    const live = homeWith([h])
+    const other = runCoordinator({ homedir: live, pollMs: 10 })
+    other.report({ fixProblems: [{ repo: REPO, handoffId: 'H-1', number: 11, reason: 'GitHub answered 502' }] })
+    expect(await statusText(live)).toContain(`Not considered for a fix on the last scan: ${REPO} pull request #11 of H-1, which could not be read: GitHub answered 502.`)
+    for (const dir of [home, live]) writeFileSync(stopRequestPath(dir), 'stop\n')
+    await Promise.all([coordinator.done, other.done])
   })
 
   it('ST-111/AC-5: dismissing the handoff hides the fixes from status and changes nothing the coordinator does', async () => {
@@ -536,6 +583,31 @@ describe('ST-111/AC-3: the fix run', () => {
     const over = await run(w, commitFix, { usage: async () => ({ ok: true, session: { percent: 99, resetsAt: 't' }, weekly: { percent: 10, resetsAt: 't' } }) })
     expect(over.result.status).toBe('retry-later')
     expect(over.fake.calls).toHaveLength(0)
+  })
+
+  it('ST-111/AC-6: work an earlier fix could not push is kept under another name, and the crew\'s new head is fixed', async () => {
+    const w = world()
+    // An earlier fix's push was refused: its commit is on a local branch of the pull request's name.
+    const leftover = path.join(base, `leftover-${++counter}`)
+    git(w.owned, 'fetch', '-q', 'origin', `+refs/heads/${w.branch}:refs/remotes/origin/${w.branch}`)
+    git(w.owned, 'worktree', 'add', '-q', '-b', w.branch, leftover, w.blocked)
+    writeFileSync(path.join(leftover, 'greeting.txt'), 'hallo')
+    git(leftover, 'commit', '-q', '-am', 'an earlier fix, never pushed')
+    const unpushed = git(leftover, 'rev-parse', 'HEAD')
+    git(w.owned, 'worktree', 'remove', leftover)
+    // The crew pushes a new head, which a review blocks; this fix is of that head.
+    writeFileSync(path.join(w.seed, 'other.txt'), 'crew')
+    git(w.seed, 'add', '-A')
+    git(w.seed, 'commit', '-q', '-m', 'crew pushes')
+    git(w.seed, 'push', '-q', w.bare, w.branch)
+    const crewHead = git(w.seed, 'rev-parse', 'HEAD')
+    const { result } = await run(w, commitFix, {
+      readPull: async () => ({ state: 'open', draft: false, headSha: crewHead, labels: [] }),
+      fix: { id: 'fix-1', pr: w.handoff.completion.pr, branch: w.branch, headSha: crewHead, round: 1, roundsRemaining: 1, findings: 'Item 1: still wrong.' },
+    })
+    expect(result).toMatchObject({ status: 'pushed', setAside: `steward-kept/${w.branch}/fix-1` })
+    expect(git(w.owned, 'rev-parse', `refs/heads/steward-kept/${w.branch}/fix-1`)).toBe(unpushed)
+    expect(() => git(w.bare, 'merge-base', '--is-ancestor', crewHead, git(w.bare, 'rev-parse', `refs/heads/${w.branch}`))).not.toThrow()
   })
 
   it('ST-111/AC-3: a body that cannot be replaced is said in the outcome, the pushed head still recorded, and the title and draft state are never sent', async () => {

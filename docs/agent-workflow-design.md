@@ -796,9 +796,11 @@ label's latest removal number fewer than `ROUND_BOUND`, so it is derived from Gi
 and survives a restart; removing the label restarts it, and a fix admitted after a removal, for a
 block that was recorded before it, is told it is round 0. Each fix is recorded on the handoff
 before any side effect, one per blocked head, and a fix that commits nothing, stops, or is
-interrupted is not run again but listed for the crew. A run refused before anything was started, for
-a reason that may pass (the usage, a read that failed), removes its record again, as the handoff's
-own admission is cleared, and a later turn fixes the head. Failed checks are not fixed yet: which
+interrupted is not run again but listed for the crew. The usage limits are read before the record
+is written, as part of the admission: a fix they refuse is not admitted, records nothing, and a
+later turn admits it. Once recorded, a fix refused for any other reason ends `stopped`. A local
+branch of the pull request's name, left by an earlier fix with work it could not push, is renamed
+aside (`steward-kept/<branch>/<fix id>`), so that the crew's new head can be fixed. Failed checks are not fixed yet: which
 failures a fix can help is still to be decided.
 
 (crew, 2026-11-10) The consuming project's applicable agent

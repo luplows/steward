@@ -21,9 +21,10 @@
  * endedAt, newHeadSha, reason }` when the run ends: `pushed`, `no-change` (the coder committed
  * nothing), `stopped` (anything else, with the reason, among them the branch having moved on `origin`
  * since the block) or, written by `interruptFixes` for the next `start`, `interrupted`. A head with
- * any recorded fix is not fixed again. A refusal before anything was started that is retryable (the
- * usage, a read that failed) removes the entry again, as the handoff's own admission is cleared, and
- * resolves `retry-later`.
+ * any recorded fix is not fixed again, whatever its outcome. The usage limits are checked before
+ * the entry is written (`pickFixChoice`), as part of the admission: a fix over its limit, or whose
+ * usage cannot be read, is not admitted, writes nothing and resolves `retry-later`, so a later turn
+ * admits it. Once the entry is written, every refusal is recorded as `stopped`.
  *
  * `executeFix` works in a fresh worktree of the owned checkout at the head that was blocked, on the
  * pull request's existing branch, with the handoff coder on the handoff's approved snapshot and a
@@ -36,13 +37,13 @@
  *
  * `codeNextFix` resolves `{ status, handoffId?, repo?, pr?, branch?, reason?, ... }`, `status` being
  *
- *   none           no pull request is to be fixed now, or the selection failed (`problem`); nothing
- *                  was written
+ *   none           no pull request is to be fixed now; nothing was written. `problem` says why a pull
+ *                  request could not be considered, or the selection failed
  *   not-admitted   a candidate was selected, but the records had changed by the admission
  *   admission-closed  `admit` refused the turn
  *   blocked        a fix is recorded with no ending and nothing in this process is running it, or an
  *                  admission or ending could not be written. No coding is admitted until a restart
- *   retry-later    the run was refused before anything was started, for a reason that may pass
+ *   retry-later    the usage limits refused the fix before it was admitted; nothing was written
  *   fix-pushed, fix-no-change, fix-stopped   how the run ended, as the record has it
  *
  * The threat model is one member of the crew, one coordinator and one coding turn at a time on one
@@ -119,7 +120,7 @@ export async function selectFix({ homedir = osHomedir(), createContext: makeCont
       if (pull.state !== 'open' || pull.draft || pull.headRef !== branch) continue
       const at = { repo: h.repo, handoffId: h.id, number: pr.number, headSha: pull.headSha }
       if (pull.labels.includes(REVIEW_BLOCKED_LABEL)) {
-        atBound.push({ ...at, reason: `it carries ${REVIEW_BLOCKED_LABEL}, which the crew removes to let the count start again` })
+        atBound.push({ ...at, reason: `it carries ${REVIEW_BLOCKED_LABEL}; removing it lets the count start again` })
         continue
       }
       const [comments, removals] = [await github.comments(h.repo, pr.number), await github.removals(h.repo, pr.number)]
@@ -127,7 +128,7 @@ export async function selectFix({ homedir = osHomedir(), createContext: makeCont
       if (verdict === undefined || verdict.marker.verdict !== 'block') continue
       const count = countBlockingVerdicts(comments, latestRemoval(removals))
       if (count >= ROUND_BOUND) {
-        atBound.push({ ...at, reason: `${count} blocking verdicts have been recorded, the bound of ${ROUND_BOUND}; the crew pushes to the branch or removes ${REVIEW_BLOCKED_LABEL} to start the count again` })
+        atBound.push({ ...at, reason: `${count} blocking verdicts have been recorded since ${REVIEW_BLOCKED_LABEL} was last removed, the bound of ${ROUND_BOUND}; only removing ${REVIEW_BLOCKED_LABEL} starts the count again, and a new head does not` })
         continue
       }
       if ((h.fixes ?? []).some((f) => f.pr.number === pr.number && f.headSha === pull.headSha)) continue
@@ -136,7 +137,7 @@ export async function selectFix({ homedir = osHomedir(), createContext: makeCont
         findings: findingsOf(verdict), blockedAt: verdict.createdAt,
       })
     } catch (error) {
-      problems.push({ repo: h.repo, number: pr.number, reason: withoutCredentials(error.message) })
+      problems.push({ repo: h.repo, handoffId: h.id, number: pr.number, reason: withoutCredentials(error.message) })
     }
   }
   candidates.sort((a, b) => Date.parse(a.blockedAt) - Date.parse(b.blockedAt))
@@ -166,10 +167,45 @@ const fixIsActive = (homedir, handoffId, fixId) => readHandoffs(handoffsPath(hom
   .some((h) => h.id === handoffId && unfinished(h).some((f) => f.id === fixId))
 
 /**
+ * The coder choice a fix of `handoff` runs with, under the usage limits, as a handoff's coder's is
+ * picked (`pickCoderChoice`). It is read before the fix is admitted (AC-2: the admission is under
+ * those limits). Resolves `{ ok: true, machine, choice, ran }`, or `{ ok: false, retryable, status,
+ * reason }`: `retryable` for `over-usage` and `usage-unknown`, which may pass.
+ */
+export async function pickFixChoice({
+  homedir = osHomedir(), handoff, choice: named, usage = readUsage, codexUsage = readCodexUsage,
+  userConfig = () => readUserConfig({ env: process.env, homedir }),
+}) {
+  let machine
+  try {
+    machine = await userConfig()
+  } catch (error) {
+    return { ok: false, retryable: false, status: 'choice-unavailable', reason: `the user config cannot be read: ${error.message}` }
+  }
+  const first = named !== undefined
+    ? { choice: typeof named === 'string' ? coderChoice(machine, named) : null, why: 'crew' }
+    : { choice: coderChoice(machine, null), why: 'default' }
+  if (first.choice === null) return { ok: false, retryable: false, status: 'choice-unavailable', reason: 'the user config names no such coder choice' }
+  let picked
+  try {
+    picked = await pickCoderChoice({ machine, first, named, usage, codexUsage, cwd: ownedCheckoutPath(homedir, handoff.repo), extra: { handoffId: handoff.id } })
+  } catch (error) {
+    return { ok: false, retryable: true, status: 'usage-unknown', reason: `the usage cannot be read: ${error.message}` }
+  }
+  if (picked.refusal) {
+    const { status, reason } = picked.refusal
+    const why = text(reason) ?? `${status}: the ${picked.refusal.window ?? 'usage'} window is at ${picked.refusal.percent ?? 'an unknown'}%, over the limit of ${picked.refusal.limit ?? 'its'}%`
+    return { ok: false, retryable: ['over-usage', 'usage-unknown'].includes(status), status, reason: why }
+  }
+  return { ok: true, machine, choice: picked.choice, ran: picked.ran }
+}
+
+/**
  * Runs one fix, per the module's header, and resolves `{ status, ... }`: `pushed` (with `headSha`,
- * the new head, `bodyReplaced`, and `reason` when the body was not), `no-change`, `stopped` (with
- * `outcome`, a short name, and `reason`), or `retry-later` (with `reason`), which means nothing was
- * claimed or started. A result after the session started may carry `retained`, the work kept. Throws
+ * the new head, `bodyReplaced`, and `reason` when the body was not), `no-change`, or `stopped` (with
+ * `outcome`, a short name, and `reason`). Given `picked`, `pickFixChoice`'s choice, it runs with that;
+ * without it, it picks one itself, and resolves `retry-later` (with `reason`) when the usage refuses,
+ * having started nothing. A result after the session started may carry `retained`, the work kept. Throws
  * only what the clean-up of the worktree throws, with `retained` on it.
  *
  *   handoff, fix   the handoff as the records hold it, and `{ id, pr, branch, headSha, round,
@@ -177,6 +213,10 @@ const fixIsActive = (homedir, handoffId, fixId) => readHandoffs(handoffsPath(hom
  *   others         as for `executeHandoff` (`handoff-coder.mjs`); `readPull` reads the pull request,
  *                  `replaceBody` replaces its body, `updateCheckout` brings the owned checkout to
  *                  `main`
+ *
+ * A local branch of the pull request's name, which an earlier fix left with work it could not push,
+ * is renamed `steward-kept/<branch>/<fix id>` first, keeping that work and any worktree on it, so
+ * that the crew's new head can be fixed (AC-6); the result says where (`setAside`).
  */
 export async function executeFix({
   homedir = osHomedir(), createContext: makeContext = createContext, handoff, fix,
@@ -186,6 +226,7 @@ export async function executeFix({
   userConfig = () => readUserConfig({ env: process.env, homedir }), updateCheckout = updateOwnedCheckout,
   readPull = (repo, number) => getPullRequestState(makeContext({ repo }), number),
   replaceBody = (repo, number, body) => replacePullRequestBody(makeContext({ repo }), number, body),
+  picked: given,
 }) {
   const stopped = (outcome, reason, extra = {}) => ({ status: 'stopped', outcome, reason, ...extra })
   const later = (reason) => ({ status: 'retry-later', reason })
@@ -193,17 +234,17 @@ export async function executeFix({
   const repoDir = ownedCheckoutPath(homedir, handoff.repo)
 
   try {
-    if (!readProjectsSync(projectsPath(homedir)).some((p) => p.repo === handoff.repo)) return later(`${handoff.repo} is not activated`)
+    if (!readProjectsSync(projectsPath(homedir)).some((p) => p.repo === handoff.repo)) return stopped('project-inactive', `${handoff.repo} is not activated`)
     if (!fixIsActive(homedir, handoff.id, fix.id)) return stopped('admission-inactive', `the records do not show fix ${fix.id} of ${handoff.id} as admitted`)
   } catch (error) {
-    return later(`the records cannot be read: ${error.message}`)
+    return stopped('records-unreadable', `the records cannot be read: ${error.message}`)
   }
 
   let pull
   try {
     pull = await readPull(handoff.repo, fix.pr.number)
   } catch (error) {
-    return later(`pull request #${fix.pr.number} cannot be read: ${error.message}`)
+    return stopped('pull-request-unreadable', `pull request #${fix.pr.number} cannot be read: ${error.message}`)
   }
   if (pull.state !== 'open' || pull.draft || pull.headSha !== blocked || pull.labels.includes(REVIEW_BLOCKED_LABEL)) {
     return stopped('pull-request-changed', `pull request #${fix.pr.number} is no longer open, ready, without ${REVIEW_BLOCKED_LABEL} and at the blocked head ${blocked}: it is ${pull.state}${pull.draft ? ', a draft' : ''}, at ${pull.headSha}`)
@@ -212,39 +253,20 @@ export async function executeFix({
   const who = await readGitIdentity(repoDir)
   if (who.refusal) return stopped(who.refusal.status, who.refusal.reason)
   const { identity } = who
-  let machine
-  try {
-    machine = await userConfig()
-  } catch (error) {
-    return stopped('choice-unavailable', `the user config cannot be read: ${error.message}`)
-  }
-  const first = named !== undefined
-    ? { choice: typeof named === 'string' ? coderChoice(machine, named) : null, why: 'crew' }
-    : { choice: coderChoice(machine, null), why: 'default' }
-  if (first.choice === null) return stopped('choice-unavailable', 'the user config names no such coder choice')
-  let picked
-  try {
-    picked = await pickCoderChoice({ machine, first, named, usage, codexUsage, cwd: repoDir, extra: { handoffId: handoff.id } })
-  } catch (error) {
-    return later(`the usage cannot be read: ${error.message}`)
-  }
-  if (picked.refusal) {
-    const { status, reason } = picked.refusal
-    const why = text(reason) ?? `${status}: the ${picked.refusal.window ?? 'usage'} window is at ${picked.refusal.percent ?? 'an unknown'}%, over the limit of ${picked.refusal.limit ?? 'its'}%`
-    return ['over-usage', 'usage-unknown'].includes(status) ? later(why) : stopped(status, why)
-  }
-  const { choice, ran } = picked
+  const picked = given ?? await pickFixChoice({ homedir, handoff, choice: named, usage, codexUsage, userConfig })
+  if (!picked.ok) return picked.retryable ? later(picked.reason) : stopped(picked.status, picked.reason)
+  const { machine, choice, ran } = picked
 
   try {
     await updateCheckout(repoDir)
   } catch (error) {
-    return later(`the owned checkout of ${handoff.repo} could not be brought to origin's main: ${error.message}`)
+    return stopped('checkout-failed', `the owned checkout of ${handoff.repo} could not be brought to origin's main: ${error.message}`)
   }
   let settings
   try {
     settings = await readSettings(repoDir)
   } catch (error) {
-    return later(`steward.config.json on ${handoff.repo}'s main cannot be read: ${error.message}`)
+    return stopped('settings-unreadable', `steward.config.json on ${handoff.repo}'s main cannot be read: ${error.message}`)
   }
   if (!settings.unitLinks.includes(handoff.source.kind)) {
     return stopped('unit-link-refused', `${handoff.repo}'s unitLinks, ${JSON.stringify(settings.unitLinks)}, no longer include "${handoff.source.kind}"`)
@@ -256,27 +278,36 @@ export async function executeFix({
   try {
     remote = await readRemoteTip(repoDir, branch)
   } catch (error) {
-    return later(`${REMOTE}'s branches cannot be listed: ${String(error.stderr ?? '').trim() || error.message}`)
+    return stopped('branch-unreadable', `${REMOTE}'s branches cannot be listed: ${String(error.stderr ?? '').trim() || error.message}`)
   }
   if (remote !== blocked) {
     return stopped('branch-moved', `${branch} on ${REMOTE} is ${remote ?? 'gone'}, not the head ${blocked} that was blocked, so nothing was fixed or pushed`)
   }
+  // An earlier fix's unpushed work on a local branch of this name is kept, under another name.
+  let setAside = null
   if (await gitOrNull(repoDir, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`])) {
-    return stopped('branch-exists', `${branch} already exists in ${repoDir}, and that copy is not the one to fix`)
+    const kept = `steward-kept/${branch}/${fix.id}`
+    try {
+      await git(repoDir, ['branch', '-m', branch, kept])
+    } catch (error) {
+      return stopped('branch-exists', `${branch} already exists in ${repoDir} and could not be renamed ${kept}: ${String(error.stderr ?? '').trim() || error.message}`)
+    }
+    setAside = kept
   }
+  const aside = (result) => (setAside === null ? result : { ...result, setAside })
   try {
     await git(repoDir, ['fetch', REMOTE, `+refs/heads/${branch}:refs/remotes/${REMOTE}/${branch}`])
     const fetched = (await git(repoDir, ['rev-parse', `${REMOTE}/${branch}`])).trim()
-    if (fetched !== blocked) return stopped('branch-moved', `${branch} on ${REMOTE} is ${fetched}, not the head ${blocked} that was blocked, so nothing was fixed or pushed`)
+    if (fetched !== blocked) return aside(stopped('branch-moved', `${branch} on ${REMOTE} is ${fetched}, not the head ${blocked} that was blocked, so nothing was fixed or pushed`))
   } catch (error) {
-    return later(`${branch} cannot be fetched: ${String(error.stderr ?? '').trim() || error.message}`)
+    return aside(stopped('fetch-failed', `${branch} cannot be fetched: ${String(error.stderr ?? '').trim() || error.message}`))
   }
 
   let scratch
   try {
     scratch = await mkdtemp(path.join(tmpdir(), 'steward-fix-'))
   } catch (error) {
-    return stopped('claim-failed', `a scratch folder cannot be made: ${error.message}`)
+    return aside(stopped('claim-failed', `a scratch folder cannot be made: ${error.message}`))
   }
   const tree = path.join(scratch, 'tree')
   const state = { worktreeAdded: false, baseSha: blocked, sessionStarted: false }
@@ -301,7 +332,7 @@ export async function executeFix({
     if (retained !== null) thrown.retained = retained
     throw thrown
   }
-  return { ...outcome, ...(retained !== null && { retained }) }
+  return aside({ ...outcome, ...(retained !== null && { retained }) })
 
   async function attempt() {
     let step = 'worktree'
@@ -373,15 +404,16 @@ export async function executeFix({
  *
  *   admit    `coordinator.admit`: the turn's work runs as admitted work, so a stop waits for it
  *   report   `coordinator.report`; given `fixActive`, `{ repo, handoffId, pr, round, roundsRemaining,
- *            headSha, admissionId, admittedAt }` once admitted and `null` when the turn has ended,
- *            and `fixesAtBound`, the pull requests that are fixed no more, from each selection
- *   select, execute   `selectFix` and `executeFix`, for tests
+ *            headSha, admissionId, admittedAt }` once admitted and `null` when the turn has ended;
+ *            and, from each selection, `fixesAtBound`, the pull requests that are fixed no more, and
+ *            `fixProblems`, `[{ repo, handoffId, number, reason }]`, those that could not be read
+ *   select, pick, execute   `selectFix`, `pickFixChoice` and `executeFix`, for tests
  *   now, newId   the clock, and the source of fix IDs, for tests
  *   createContext   the GitHub context, for tests; given to both
  *   selectOptions, executeOptions   more options for them
  */
 export async function codeNextFix({
-  homedir, admit, report = () => {}, select = selectFix, execute = executeFix, now = () => new Date(),
+  homedir, admit, report = () => {}, select = selectFix, pick = pickFixChoice, execute = executeFix, now = () => new Date(),
   newId = () => `fix-${randomUUID()}`, createContext: makeContext, selectOptions = {}, executeOptions = {},
 }) {
   const file = handoffsPath(homedir)
@@ -403,9 +435,12 @@ export async function codeNextFix({
   } catch (error) {
     return { status: 'none', problem: withoutCredentials(error.message) }
   }
-  report({ fixesAtBound: selection.atBound })
+  report({ fixesAtBound: selection.atBound, fixProblems: selection.problems })
   const [candidate] = selection.candidates
-  if (candidate === undefined) return { status: 'none' }
+  if (candidate === undefined) {
+    if (selection.problems.length === 0) return { status: 'none' }
+    return { status: 'none', problem: selection.problems.map((p) => `${p.repo} pull request #${p.number} could not be read: ${p.reason}`).join('; ') }
+  }
 
   return new Promise((resolve) => {
     const job = async () => {
@@ -423,6 +458,18 @@ export async function codeNextFix({
   async function admitAndFix(candidate) {
     const { pr, headSha, round, roundsRemaining, branch } = candidate
     const named = { handoffId: candidate.handoff.id, repo: candidate.handoff.repo, pr, branch }
+    // AC-2: the admission is under the usage limits, so they are read before it is written. A fix
+    // they refuse is not admitted, and nothing is recorded for its head.
+    let picked
+    try {
+      picked = await pick({ ...executeOptions, homedir, handoff: candidate.handoff })
+    } catch (error) {
+      picked = { ok: false, retryable: true, reason: `the usage cannot be read: ${error.message}` }
+    }
+    if (!picked.ok) {
+      const reason = withoutCredentials(picked.reason ?? 'the coder choice could not be picked')
+      return picked.retryable ? { status: 'retry-later', ...named, reason } : { status: 'not-admitted', ...named, reason }
+    }
     // AC-4: the fix is recorded before any side effect, in one locked write that finds the records as
     // they are now: the handoff still completed, the head not yet fixed, nothing else under way.
     let entry
@@ -451,7 +498,7 @@ export async function codeNextFix({
     let thrown = null
     try {
       result = await execute({
-        ...executeOptions, ...gh, homedir, now, handoff: h,
+        ...executeOptions, ...gh, homedir, now, handoff: h, picked,
         fix: { id: entry.id, pr, branch, headSha, round, roundsRemaining, findings: candidate.findings },
       })
     } catch (error) {
@@ -459,16 +506,16 @@ export async function codeNextFix({
     }
     const doneAt = now().toISOString()
     const kept = thrown?.retained ?? result?.retained
-    const keptText = kept === undefined || kept === null ? '' : `; work kept at ${keptWhere(kept)}`
+    const setAside = result?.setAside === undefined ? '' : `; earlier unpushed work on ${branch} was kept as ${result.setAside}`
+    const keptText = `${kept === undefined || kept === null ? '' : `; work kept at ${keptWhere(kept)}`}${setAside}`
     let ending
     if (thrown !== null) {
       ending = { outcome: 'stopped', newHeadSha: null, reason: withoutCredentials(`the fix ended with an error: ${thrown.message}${keptText}`) }
-    } else if (result.status === 'retry-later') {
-      return clear(entry, named, withoutCredentials(result.reason ?? 'refused before anything was started'))
     } else if (result.status === 'pushed') {
-      ending = { outcome: 'pushed', newHeadSha: result.headSha, reason: result.reason === undefined ? null : withoutCredentials(result.reason) }
+      const said = `${result.reason ?? ''}${setAside}`.replace(/^; /, '')
+      ending = { outcome: 'pushed', newHeadSha: result.headSha, reason: said === '' ? null : withoutCredentials(said) }
     } else if (result.status === 'no-change') {
-      ending = { outcome: 'no-change', newHeadSha: null, reason: withoutCredentials(result.reason ?? 'the coder committed nothing') }
+      ending = { outcome: 'no-change', newHeadSha: null, reason: withoutCredentials(`${result.reason ?? 'the coder committed nothing'}${setAside}`) }
     } else {
       ending = { outcome: 'stopped', newHeadSha: null, reason: withoutCredentials(`${result.outcome ?? 'stopped'}: ${result.reason ?? 'no reason was given'}${keptText}`) }
     }
@@ -478,26 +525,14 @@ export async function codeNextFix({
     })
   }
 
-  /** Replaces the entry `fix`, still without an ending, with `change(entry)`; or removes it when `change` is null. */
+  /** Adds `change` to the entry `fix`, which is still without an ending. */
   function rewrite(fix, change) {
     const done = updateHandoffs(file, (handoffs) => {
       const h = handoffs.find((x) => unfinished(x).some((f) => f.id === fix.id))
       if (h === undefined) return { refuse: `${file} no longer shows fix ${fix.id} as under way` }
-      const fixes = h.fixes.flatMap((f) => (f.id !== fix.id ? [f] : change === null ? [] : [{ ...f, ...change }]))
-      const { fixes: _gone, ...rest } = h
-      return { handoffs: handoffs.map((x) => (x === h ? { ...rest, ...(fixes.length > 0 && { fixes }) } : x)) }
+      return { handoffs: handoffs.map((x) => (x === h ? { ...h, fixes: h.fixes.map((f) => (f.id === fix.id ? { ...f, ...change } : f)) } : x)) }
     })
     if (!done.ok) throw new Error(done.reason)
-  }
-
-  /** Removes the admitted fix after a refusal before any side effect: the head is eligible again. */
-  function clear(fix, named, reason) {
-    try {
-      rewrite(fix, null)
-    } catch (error) {
-      return { status: 'blocked', ...named, reason: `the refusal of fix ${fix.id} (${reason}) could not be recorded in ${file}: ${withoutCredentials(error.message)}. It stays recorded, and is marked interrupted when the coordinator is restarted` }
-    }
-    return { status: 'retry-later', reason, ...named }
   }
 
   /** Records how the admitted fix ended, or `blocked` when the write cannot be made. */

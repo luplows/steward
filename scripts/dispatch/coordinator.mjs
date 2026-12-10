@@ -412,7 +412,7 @@ async function start({ homedir, env, spawnFn, pollMs, waitMs, out, err }) {
 }
 
 /** The lines `status` adds to its first, for the fields in `result`. */
-function statusLines({ intervalMinutes, landingScanIntervalMinutes, nextScanAt, nextLandingScanAt, landingCandidates, awaitingManualLanding, active, landingActive, lastLanding, lastOutcome, usage, recordsProblem, projectProblems, landingProblems, failedHeads: failed, reviewsProblem, dismissalsProblem, codingActive, fixActive, fixAttention, fixesAtBound, lastCoding, codingProblem, coding, handoffsProblem }) {
+function statusLines({ intervalMinutes, landingScanIntervalMinutes, nextScanAt, nextLandingScanAt, landingCandidates, awaitingManualLanding, active, landingActive, lastLanding, lastOutcome, usage, recordsProblem, projectProblems, landingProblems, failedHeads: failed, reviewsProblem, dismissalsProblem, codingActive, fixActive, fixAttention, fixesAtBound, fixProblems, lastCoding, codingProblem, coding, handoffsProblem }) {
   const pull = ({ repo, number, headSha }) => `${repo} pull request #${number}, head ${headSha ?? 'unknown'}`
   const lines = []
   if (intervalMinutes !== undefined) lines.push(`Scan interval: ${intervalMinutes} minutes.`)
@@ -457,6 +457,9 @@ function statusLines({ intervalMinutes, landingScanIntervalMinutes, nextScanAt, 
   for (const r of fixesAtBound ?? []) {
     lines.push(`Not fixed again: ${r.repo} pull request #${r.number} of ${r.handoffId}, head ${r.headSha}: ${r.reason}.`)
   }
+  for (const r of fixProblems ?? []) {
+    lines.push(`Not considered for a fix on the last scan: ${r.repo} pull request #${r.number} of ${r.handoffId}, which could not be read: ${r.reason}.`)
+  }
   if (codingProblem) lines.push(`No handoff is coded: ${codingProblem}`)
   if (usage) lines.push(`No more reviews until the next scan: ${usage.status}: ${usage.reason}.`)
   if (recordsProblem) lines.push(`No automatic review starts: the project records cannot be read: ${recordsProblem}`)
@@ -481,8 +484,9 @@ function statusLines({ intervalMinutes, landingScanIntervalMinutes, nextScanAt, 
 /**
  * What the crew is told of fixes of handoffs' pull requests (ST-111), from the records and from
  * `reported`, what the running coordinator reported: `{ fixAttention }`, the latest fix of each
- * pull request whose fix ended `no-change`, `stopped` or `interrupted`, and `fixesAtBound`,
- * `reported`'s, each without those of a dismissed handoff. Reads only.
+ * pull request whose fix ended `no-change`, `stopped` or `interrupted`; and `fixActive`,
+ * `fixesAtBound` and `fixProblems`, `reported`'s. Each is without those of a dismissed handoff,
+ * `fixActive` becoming `null`. Reads only.
  */
 function fixWork(homedir, reported) {
   let handoffs
@@ -492,13 +496,16 @@ function fixWork(homedir, reported) {
     return {} // `codingWork` says the records cannot be read.
   }
   const live = handoffs.filter((h) => h.dismissedAt === undefined)
+  const isLive = (e) => live.some((h) => h.id === e.handoffId)
   const attention = live.flatMap((h) => {
     const latest = new Map(fixReports(h).map((r) => [r.pr.number, r]))
     return [...latest.values()].filter((r) => ['no-change', 'stopped', 'interrupted'].includes(r.outcome))
   })
   return {
     ...(attention.length > 0 && { fixAttention: attention }),
-    ...(reported.fixesAtBound !== undefined && { fixesAtBound: reported.fixesAtBound.filter((e) => live.some((h) => h.id === e.handoffId)) }),
+    ...(reported.fixActive && !isLive(reported.fixActive) && { fixActive: null }),
+    ...(reported.fixesAtBound !== undefined && { fixesAtBound: reported.fixesAtBound.filter(isLive) }),
+    ...(reported.fixProblems !== undefined && { fixProblems: reported.fixProblems.filter(isLive) }),
   }
 }
 
