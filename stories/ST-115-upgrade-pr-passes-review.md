@@ -33,7 +33,9 @@ an empty `Unit:` line and an unfinished Docs check, as pinpoint's and steward's 
 - [ ] **AC-4** — **Docs.** `README.md`'s account of `steward upgrade` says what its pull request's
       `Unit:` line and Docs check say. It also says that a project installed before this change
       keeps its own copy of the checklist, which `steward upgrade` does not change, so the crew
-      adds the same acceptance to it by hand if they want upgrades to pass there.
+      adds the same acceptance to it by hand if they want upgrades to pass there. The
+      **Planned (ST-115)** marker in `docs/agent-workflow-design.md` is removed, with the passage
+      corrected wherever what was built differs.
 - [ ] **AC-5** — **Tests**, in Vitest, in `scripts/dispatch/upgrade.test.mjs`:
       - with no template, and with a template whose `Unit:` line is empty, the body's line is
         `Unit: none`; with a template whose line has text, that text is kept;

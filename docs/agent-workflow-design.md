@@ -430,6 +430,15 @@ test descriptions (owner, 2026-11-16), so that documentation can be corrected wh
 written without a unit. It does not receive the coder's session, summary or reasoning, or any
 commentary from steward.
 
+**Planned (ST-115)** (crew, 2026-12-11) That item, in `REVIEW.md` and in the example checklist
+(`templates/review-checklist.md`), also accepts `Unit: none` for a pull request `steward upgrade`
+opened whose changes are only those its body lists under What changed. An upgrade implements no
+unit, so `steward upgrade` writes `Unit: none` itself, and its Docs check states that no
+documentation changed with it. A project installed before this keeps its own copy of the
+checklist, which no command changes. The options considered were writing a unit for each upgrade,
+as was done for v0.4.0 (pinpoint #83, steward's ST-113), and leaving the line for the crew to
+fill in.
+
 Before each review, steward fetches every branch on `origin` and prunes those deleted there, so that
 the reviewer, which may have no network, reads `origin`'s branches from its remote-tracking refs
 (Part 3, "Decided so far", "The reviewer reads `origin`'s branches from a pruned fetch").
