@@ -52,20 +52,33 @@ pull request" section included, except where this file says otherwise.
 
 ## Handing it over
 
-Decided by the owner on 2026-09-28.
+Decided by the owner on 2026-09-28, and revised by the crew on 2026-12-11.
 
 - **Open every pull request as a draft.**
-- **Mark it ready only when the crew says so**, in the conversation with this session. Marking a
-  pull request ready is the crew's go-ahead for it to be reviewed and landed. The landing sweep
-  never lands a draft (`scripts/land/select-candidates.mjs`).
-- Once the crew marks it ready, the coordinator reviews it, and lands it where the project's
-  `land` is `true`.
+- **Mark it ready once it needs nothing more from the crew**: the crew has agreed what it does,
+  and no question about it is left for them. Until then it stays a draft. Marking a pull request
+  ready is the go-ahead for it to be reviewed and landed. The landing sweep never lands a draft
+  (`scripts/land/select-candidates.mjs`). Until 2026-12-11 it was marked ready only on the crew's
+  word.
+- Once it is ready, the coordinator reviews it, and lands it where the project's `land` is `true`.
 - If its review blocks, fix the story on the same branch. Its new head is reviewed afresh. A block
   on the pull request's description alone is fixed by editing the description, then having a
   member of the crew, or a session they ask, run `steward review <pr-number> --rereview`.
 
 A story's pull request carries `Unit: none`, since the planning session writes the unit rather than
 implementing it.
+
+## Acting for the crew
+
+Decided by the crew on 2026-12-11: `steward` commands the crew has asked this session to run
+without asking each time. A landing run this way is one `AGENTS.md`, "Every session", allows.
+
+- **Handoffs.** Once the crew has agreed the scope of a release, a feature or a set of changes, add
+  the handoffs for it (`steward handoff add`) without asking again for each one, in whatever order
+  suits the plan, all at once if that suits it.
+- **Landing.** Run `steward land <pr-number>` on a pull request that has passed review and needs it,
+  without asking. Where the crew should look at a pull request before it lands, say so and wait
+  for their word instead.
 
 ## Stopped stories
 

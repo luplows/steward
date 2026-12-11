@@ -1875,9 +1875,9 @@ use, as the review side took the engine's reviewer, that part is described in Pa
 ### Happy path
 
 1. The planning session writes a story, with Open questions empty, and opens it as a pull request
-   from the owner's account, as a **draft**. It marks the pull request ready only when the crew
-   says so, and that is the crew's go-ahead for it to land (decided 2026-09-28;
-   `docs/planning-session.md`). Before every pick, and also on a run with nothing ready, the loop
+   from the owner's account, as a **draft**. It marks the pull request ready once it needs nothing
+   more from the crew, and that is the go-ahead for it to land (decided 2026-09-28, when it was
+   marked ready only on the crew's word; revised 2026-12-11; `docs/planning-session.md`). Before every pick, and also on a run with nothing ready, the loop
    itself reviews any such open, non-draft pull request against `REVIEW.md`'s story-PR items and
    lands it on a passing verdict (OQ-83; `scripts/dispatch/writer-prs.mjs`). Only a pull request
    from an account with write access is reviewed at all, let alone landed (OQ-81). CI fails a
@@ -2030,8 +2030,9 @@ without a dispatcher session in between.
 - Any pull request from an account with write access (OQ-81) that passes review may land
   unattended, including one that changes this document, `AGENTS.md`, `CLAUDE.md`, `.github/` or
   `.claude/`.
-  Marking it ready is the crew's go-ahead: the planning session opens its pull requests as drafts
-  and marks one ready only on the crew's word. A dispatched story's own pull request lands on a
+  Marking it ready is the go-ahead: the planning session opens its pull requests as drafts and
+  marks one ready once it needs nothing more from the crew (revised 2026-12-11; until then, only on
+  the crew's word). A dispatched story's own pull request lands on a
   pass, as it does today: the story was the go-ahead.
 - Before the task is switched on, OQ-81 and OQ-82 are built, so nothing lands automatically from an
   outsider or changes `stories/` from inside a coder's pull request, and so are OQ-73 (a coder
