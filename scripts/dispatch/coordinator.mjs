@@ -452,7 +452,7 @@ function statusLines({ intervalMinutes, landingScanIntervalMinutes, nextScanAt, 
     lines.push(`  Known of it: ${[`outcome ${known.outcome}`, known.branch && `branch ${known.branch}`, known.headSha && `head ${known.headSha}`, known.pr && `pull request #${known.pr.number} ${known.pr.url}`, kept && `work kept at ${kept}`].filter(Boolean).join(', ')}.`)
   }
   for (const r of fixAttention ?? []) {
-    lines.push(`Fix ${r.outcome}: ${r.repo} pull request #${r.pr.number} of ${r.handoffId}, round ${r.round}, blocked at head ${r.headSha}, at ${r.endedAt}${r.reason === null ? '' : `: ${r.reason}`}. That head is not fixed again; a new head, pushed by the crew, is.`)
+    lines.push(`Fix ${r.outcome}: ${r.repo} pull request #${r.pr.number} of ${r.handoffId}, round ${r.round}, blocked at head ${r.headSha}, at ${r.endedAt}${r.reason === null ? '' : `: ${r.reason}`}. That head is not fixed again; a new head the crew pushes is fixed if its review blocks while the blocks counted stay under the bound.`)
   }
   for (const r of fixesAtBound ?? []) {
     lines.push(`Not fixed again: ${r.repo} pull request #${r.number} of ${r.handoffId}, head ${r.headSha}: ${r.reason}.`)
