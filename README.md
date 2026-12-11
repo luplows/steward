@@ -818,7 +818,7 @@ remaining after it (none for the last fix) and the verdict's findings. Steward p
 committed as a fast-forward of the blocked head, never forced, and replaces the pull request's body
 with one built as the first was, so its `Unit:` line, closing reference and provenance are
 steward's; the title, the draft state and the labels do not change. The new head is reviewed as
-any head is. If the branch has moved on `origin`, or been deleted, since the block, nothing is pushed: it is read again just before the push. A deletion after that read is not caught, and the push makes the branch again. In one locked
+any head is. If the branch has moved on `origin`, or been deleted, since the block, nothing is pushed: it is read again just before the push. A change after that read is not caught: a deleted branch is made again, and a branch moved to a commit the push extends is pushed onto. In one locked
 write, before anything starts, the handoff's record gains the fix (`fixes`: its ID, the pull
 request, the blocked head, the round and the time), and when the run ends the same entry gains
 `pushed` with the new head, `no-change` (the coder committed nothing) or `stopped` with the reason.

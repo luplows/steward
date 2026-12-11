@@ -371,8 +371,8 @@ export async function executeFix({
       }
       // AC-4: the branch is read on origin again just before the push, so that a branch moved or
       // deleted during the session is neither overwritten nor made again: nothing is pushed. A
-      // deletion between this read and the push is not caught (the story's Out of scope, after
-      // review): the push makes the branch again.
+      // change between this read and the push is not caught (the story's Out of scope, after
+      // review): a deleted branch is made again, and a move the push extends is pushed onto.
       step = 'push'
       const tipNow = await readRemoteTip(repoDir, branch)
       if (tipNow !== blocked) {
