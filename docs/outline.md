@@ -194,7 +194,7 @@ entries from the coordinator's status (ST-103), and `steward atc` is the coordin
 
 The crew resequenced the roadmap on 2026-12-08: automated fixing and the separation of discovery
 from execution, planned for 0.4.0 until then, move to 0.5.0, and credential isolation to 0.6.0.
-The work that landed after v0.3.0 delivered neither, and ST-85 still has open questions.
+The work that landed after v0.3.0 delivered neither, and ST-85 then still had open questions.
 
 ### 0.5.0 — Automated fixing and discovery/execution separation
 
@@ -204,11 +204,18 @@ retry bounds across restarts, and escalate when progress stops or the bound is r
 setup, cancelled checks and unrelated infrastructure failures must not cause indefinite retries.
 Which failed checks qualify and the retry/recovery contracts require story refinement.
 
-Draft ST-85 holds the general coordinator boundary between scheduled discovery and
-long-running execution: work-type-specific capacity, duplicate prevention and restart
-behavior. Its precise concurrency model remains open until evidence from the 0.3 coder.
+The scope, decided by the crew on 2026-12-11:
 
-ST-111 refines the fixing of review blocks, for a handoff's pull request.
+- ST-111, done: the coordinator fixes a handoff's pull request that a review blocked, up to the
+  gate's bound.
+- ST-114: it fixes one whose checks failed as well. A check counts when `landWhen` names it and it
+  ended `failure`; both kinds of fix share the one bound, so a failure a coder cannot fix stops
+  there.
+- ST-85, in its simplest form: scans, reviews and landings carry on while a coder works, with one
+  coder and one review at a time, no capacity settings and nothing new recorded.
+- Smaller items: ST-115 (an upgrade's pull request passes review as written), ST-71 (the pull
+  request template's Verification guidance), ST-116 (the v0.4.0 review's follow-ups) and ST-117
+  (tests that time out on Windows under load).
 
 ### 0.6.0 — Credential isolation
 

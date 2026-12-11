@@ -269,7 +269,12 @@ admitted review, coding, fixing and landing work, so a long session cannot delay
 due scans. Execution capacity, duplicate prevention, restart and stop semantics
 are work-type-specific. This is a draft to refine after 0.3 coding evidence;
 it does not defer 0.3's bounded execution, duplicate prevention or recovery.
-The crew moved it to 0.5 on 2026-12-08 (`outline.md`, "Product roadmap").
+The crew moved it to 0.5 on 2026-12-08 (`outline.md`, "Product roadmap"). On 2026-12-11 the crew
+settled it in its simplest form: a coding turn runs beside scans, reviews and landing attempts,
+with at most one coder and one review at once and no capacity setting; the coordinator's own git
+commands in a project's checkout run one at a time; nothing new is recorded, and work held back
+is looked at again at a later pass. The options considered were capacity settings, and deferring
+it past 0.5.0.
 
 ## Principles
 
@@ -800,8 +805,18 @@ interrupted is not run again but listed for the crew. The usage limits are read 
 is written, as part of the admission: a fix they refuse is not admitted, records nothing, and a
 later turn admits it. Once recorded, a fix refused for any other reason ends `stopped`. A local
 branch of the pull request's name, left by an earlier fix with work it could not push, is renamed
-aside (`steward-kept/<branch>/<fix id>`), so that the crew's new head can be fixed. Failed checks are not fixed yet: which
-failures a fix can help is still to be decided.
+aside (`steward-kept/<branch>/<fix id>`), so that the crew's new head can be fixed.
+
+**Planned (ST-114)** (crew, 2026-12-11) **A failed check is fixed as a block is, within the same
+bound.** A check counts as failed when the project's `landWhen` names it (any, under
+`"all-checks"`) and it ended exactly `failure`. Any other conclusion, such as `cancelled` or
+`timed_out`, does not count. A head is fixed for its checks only once it has a verdict and none of
+those checks is still running, and one fix answers both a block and failed checks at the same head.
+Setup, infrastructure and flaky failures are not told apart. Each counts once per head, and the one
+bound, shared with review blocks, stops them: the count is the gate's blocks plus the fixes made
+for checks alone. When that count reaches the bound without a review's block, the coordinator adds
+`review-blocked` itself, so that removing the label is still the one way to start again. The
+options considered were a separate bound for failed checks, and leaving them out of 0.5.0.
 
 (crew, 2026-11-10) The consuming project's applicable agent
 instructions govern attribution for agent-generated commits and proposed pull request text.
