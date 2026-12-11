@@ -1,7 +1,7 @@
 ---
 id: ST-71
 title: Align pull request Verification guidance with the checklist
-tier: later
+tier: next
 kind: product
 depends_on: [ST-68]
 model: null
