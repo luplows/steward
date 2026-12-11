@@ -111,6 +111,23 @@ export function buildReplacePullRequest(repo, number, { title, body }) {
   }
 }
 
+/** Request to overwrite a pull request's body alone, leaving its title as it is (ST-111). */
+export function buildReplacePullRequestBody(repo, number, body) {
+  return {
+    method: 'PATCH',
+    url: `${repoPath(repo)}/pulls/${requirePrNumber(number)}`,
+    body: { body: requireString('body', body) },
+  }
+}
+
+/** Request for a page of the events of a pull request, as an issue (ST-111). */
+export function buildListIssueEvents(repo, number, page = 1) {
+  return {
+    method: 'GET',
+    url: `${repoPath(repo)}/issues/${requirePrNumber(number)}/events?per_page=100&page=${page}`,
+  }
+}
+
 /** Request to post an ordinary comment on a pull request. */
 export function buildPostComment(repo, number, body) {
   return {
@@ -340,6 +357,7 @@ const ALLOWED = [
   ['GET', new RegExp(`^/issues/${PR}$`), null],
   ['GET', new RegExp(`^/issues/${PR}/labels\\?per_page=100$`), null],
   ['GET', new RegExp(`^/issues/${PR}/comments\\?per_page=100&page=[1-9][0-9]*$`), null],
+  ['GET', new RegExp(`^/issues/${PR}/events\\?per_page=100&page=[1-9][0-9]*$`), null],
   ['GET', new RegExp('^/pulls\\?head=[^&]+&state=open$'), null],
   ['GET', new RegExp('^/pulls\\?base=[^&]+&state=open&per_page=100&page=[1-9][0-9]*$'), null],
   ['GET', new RegExp('^/issues\\?labels=[^&]+&state=open&per_page=100&page=[1-9][0-9]*$'), null],
@@ -422,6 +440,27 @@ export async function createPullRequest(ctx, args) {
 
 export async function replacePullRequest(ctx, number, args) {
   await ctx.send(buildReplacePullRequest(ctx.repo, number, args))
+}
+
+/** Replaces the body of a pull request and nothing else (ST-111). */
+export async function replacePullRequestBody(ctx, number, body) {
+  await ctx.send(buildReplacePullRequestBody(ctx.repo, number, body))
+}
+
+/**
+ * When `review-blocked` was removed from pull request `number`: `[{ createdAt }]`, one for each
+ * `unlabeled` event for it, in the form `latestRemoval` (`scripts/land/apply-review-blocked.mjs`)
+ * reads (ST-111).
+ */
+export async function listReviewBlockedRemovals(ctx, number) {
+  const found = []
+  for (let page = 1; ; page++) {
+    const json = await ctx.send(buildListIssueEvents(ctx.repo, number, page))
+    for (const event of json) {
+      if (event.event === 'unlabeled' && event.label?.name === 'review-blocked') found.push({ createdAt: event.created_at })
+    }
+    if (json.length < 100) return found
+  }
 }
 
 export async function postComment(ctx, number, body) {

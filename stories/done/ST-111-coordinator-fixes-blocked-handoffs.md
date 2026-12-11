@@ -17,7 +17,7 @@ that work that keeps failing review stops and comes back to me instead of loopin
 
 ## Acceptance criteria
 
-- [ ] **AC-1** — **Which pull requests are fixed.** In its turn for a project, the coordinator
+- [x] **AC-1** — **Which pull requests are fixed.** In its turn for a project, the coordinator
       considers a fix for a pull request only when all of these hold: it is the pull request of a
       `completed` handoff of that project (the handoff's `completion`); it is open and not a draft;
       it does not carry `review-blocked`; the latest honoured verdict at its current head is a
@@ -27,12 +27,12 @@ that work that keeps failing review stops and comes back to me instead of loopin
       imported, not restated; and no fix has been admitted for that pull request at that head
       (AC-4). A pull request no handoff produced is
       never fixed, the crew's and a story coder's included.
-- [ ] **AC-2** — **Admission.** A fix is coding work: it takes the coordinator's one coding
+- [x] **AC-2** — **Admission.** A fix is coding work: it takes the coordinator's one coding
       admission, under the same usage limits as a handoff's coder, and the coordinator still runs
       one coding session at a time. When a fix and a pending handoff are both eligible, the fix is
       admitted first; among fixes, the pull request blocked longest ago first. The handoff's
       approval is what authorizes the fix: no new approval is asked for.
-- [ ] **AC-3** — **The fix run.** It works in a fresh worktree of the project's owned checkout at
+- [x] **AC-3** — **The fix run.** It works in a fresh worktree of the project's owned checkout at
       the pull request's head, on its existing branch. It starts the handoff coder
       (`.claude/prompts/coder-handoff.md`) on the handoff's approved snapshot, as `executeHandoff`
       does (`scripts/dispatch/handoff-coder.mjs`), with a retry section (`retrySection`,
@@ -45,7 +45,7 @@ that work that keeps failing review stops and comes back to me instead of loopin
       from the fix's `## PR body`, so that its `Unit:` line, closing reference and provenance are
       steward's. The title, draft state and labels do not change. The coordinator then reviews the
       new head as it reviews any head: this story changes nothing in review or landing.
-- [ ] **AC-4** — **One fix per blocked head, recorded first.** Before any side effect, in one
+- [x] **AC-4** — **One fix per blocked head, recorded first.** Before any side effect, in one
       locked write, as a coding admission is written now, the handoff's record gains the fix: an
       admission ID, the pull request, the blocked head and the time. When the run ends, the same
       entry gains its outcome: `pushed`, with the new head; `no-change`, when the coder committed
@@ -53,24 +53,24 @@ that work that keeps failing review stops and comes back to me instead of loopin
       the block, which pushes nothing). A `start` that finds a coordinator gone marks a fix it had
       admitted `interrupted`, as it does an admitted handoff, and runs nothing again. A head with
       any recorded fix is not fixed again, whatever its outcome.
-- [ ] **AC-5** — **Status.** `steward coordinator status` (and `--json`) shows a fix that is
+- [x] **AC-5** — **Status.** `steward coordinator status` (and `--json`) shows a fix that is
       running, naming the project, pull request and round. It lists for the crew a pull request
       whose fix ended `no-change`, `stopped` or `interrupted`, and one at the bound (AC-1's count
       equal to `ROUND_BOUND`, or `review-blocked` on it), each saying what happened.
       `steward handoff list` and `show` give each fix of a handoff with its outcome. Dismissing
       the handoff (`steward handoff dismiss`) hides these entries as it hides the handoff, and
       changes nothing the coordinator does.
-- [ ] **AC-6** — **The crew's ways back in are unchanged.** A member of the crew who pushes to
+- [x] **AC-6** — **The crew's ways back in are unchanged.** A member of the crew who pushes to
       the branch, removes `review-blocked`, or closes the pull request needs no other command: a
       new head blocked again is a new head (AC-4), and a removal of the label restarts the count
       as the gate restarts it (AC-1).
-- [ ] **AC-7** — **Docs.** `README.md`'s account of the coordinator and of handoffs says what a
+- [x] **AC-7** — **Docs.** `README.md`'s account of the coordinator and of handoffs says what a
       fix is, when the coordinator starts one, its bound, and what the crew sees and does. The
       **Planned (ST-111)** marker in `docs/agent-workflow-design.md`, "Approved coding handoffs
       and sequential execution", is removed, with the passage corrected wherever what was built
       differs. `docs/glossary.md`'s **take** no longer calls a flight on a go-around planned, and
       **go-around** says that the coordinator fixes a handoff's pull request.
-- [ ] **AC-8** — **Tests**, in Vitest, with GitHub and the coder faked as the coordinator's tests
+- [x] **AC-8** — **Tests**, in Vitest, with GitHub and the coder faked as the coordinator's tests
       fake them now:
       - each condition of AC-1 left out in turn admits no fix, and with all of them one fix is
         admitted;
@@ -94,6 +94,7 @@ that work that keeps failing review stops and comes back to me instead of loopin
 - A conflict with `main`, or rebasing the branch. A fix works on the head that was blocked.
 - Running a fix beside review or another coding session. ST-85 holds concurrency.
 - Changing review, the gate, `review-blocked`, or landing.
+- **After review:** Any change to the branch on `origin` between a fix's last read of it and its push, such as its deletion, which the push makes again, or its move to a commit the push extends; either way the fix is recorded as `pushed` (AC-3, AC-4), and the push is not made conditional on the blocked head still being there (crew, 2026-12-10). Follow-up: none.
 
 ## Constraints
 

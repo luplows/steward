@@ -267,7 +267,7 @@ export function verdictAtHead(comments, headSha) {
 
 // The reviewer's findings without the marker line: the coder is handed the
 // findings as data, and the marker is the gate's, not the coder's.
-function findingsOf(comment) {
+export function findingsOf(comment) {
   const text = (comment?.body ?? '').replace(/<!--[^>]*-->/g, '').trim()
   return text === '' ? 'The review blocked this head and recorded no findings text.' : text
 }

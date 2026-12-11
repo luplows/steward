@@ -234,7 +234,7 @@ async function check(base, args) {
  * `null` when nothing was. Never throws for a git failure: a worktree whose state cannot be read is
  * kept.
  */
-async function cleanUpKeeping({ repoDir, tree, branch, state, succeeded }) {
+export async function cleanUpKeeping({ repoDir, tree, branch, state, succeeded }) {
   if (!state.worktreeAdded) return null
   if (!succeeded && state.sessionStarted) {
     const status = await gitOrNull(tree, ['status', '--porcelain', '-z', '--untracked-files=all'])
