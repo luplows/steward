@@ -1030,11 +1030,11 @@ describe('ST-61/AC-9: only reviews, whatever a project\'s conventions', () => {
         homedir: home, coordinator, intervalMinutes: INTERVAL, contexts: () => hub.contexts, listCandidates, reviewOptions, coding: { turn }, now: clock.now, wait: clock.wait,
       })
       running.push({ coordinator, scheduling })
-      await until(() => coding && clock.waits.length > 0, 45_000)
+      await until(() => coding && clock.waits.length > 0)
       clock.elapse()
-      await until(() => readReviews(reviewsPath(home))[0]?.result !== undefined, 45_000).finally(() => { reviewed = true })
+      await until(() => readReviews(reviewsPath(home))[0]?.result !== undefined).finally(() => { reviewed = true })
       expect(readReviews(reviewsPath(home))[0].result.status).toBe('recorded')
-      await until(() => readRecord(coordinatorPath(home)).codingProblem === null, 45_000)
+      await until(() => readRecord(coordinatorPath(home)).codingProblem === null)
     } finally {
       reviewed = true
       vi.unstubAllEnvs()

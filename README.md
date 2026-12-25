@@ -890,10 +890,10 @@ repository, ID, unit, version and, when the record knows them, why, when, the br
 request, the head, the work kept, and the next thing the crew does; withdrawn handoffs are not
 listed. In `--json` this is `coding`, each handoff as `steward handoff list` reports it. A running
 coordinator adds the handoff being coded, shown beside the next scan, which still runs on time
-(ST-85), the last coding turn's outcome, and why coding has stopped, or a selection failed. `status` and `steward handoff
-list` are how the crew learns of stopped work: there is no other alert. A write of these fields that
-fails is not fatal: the coordinator carries on, and what it writes next replaces them, so `status`
-can be behind until then. The record's only other writes are at the start and on a stop. On Windows
+(ST-85), the last coding turn's outcome, and why coding has stopped, or a selection failed. `status`
+and `steward handoff list` are how the crew learns of stopped work: there is no other alert. A write
+of these fields that fails is not fatal: the coordinator carries on, and what it writes next
+replaces them, so `status` can be behind until then. The record's only other writes are at the start and on a stop. On Windows
 a write can be refused while another process is reading the file, so a `start` that is watching for
 the record can occasionally cost the first scan's note of the next scan.
 

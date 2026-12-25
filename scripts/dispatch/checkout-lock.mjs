@@ -5,8 +5,8 @@
  * What takes the lock is each function through which the coordinator starts Git there: `git` in
  * `coder.mjs` (handoffs and fixes: fetches, worktrees, pushes), `git` in `review.mjs`, `readRules`
  * (`rules.mjs`), `readUnit` (`unit.mjs`), `readSource` (`handoff.mjs`) and `updateOwnedCheckout`
- * (`project.mjs`). New code that starts Git in an owned
- * checkout, or in a worktree of one, takes it too.
+ * (`project.mjs`). New code that starts Git in an owned checkout, or in a worktree of one, takes it
+ * too.
  *
  * The lock is the repository's, not the directory's: a worktree shares its checkout's refs and
  * objects, so a push from a worktree waits for a fetch in the owned checkout. A command that a coder

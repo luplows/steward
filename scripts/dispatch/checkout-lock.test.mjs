@@ -20,7 +20,7 @@ vi.mock('./init.mjs', async (original) => {
 })
 
 describe('ST-85/AC-3: the owned checkout is shared one step at a time', () => {
-  it('two calls keyed by the same directory, started together, run one after the other', async () => {
+  it('two calls for one repository, started together, run one after the other', async () => {
     const order = []
     let open = 0
     let most = 0
@@ -37,18 +37,18 @@ describe('ST-85/AC-3: the owned checkout is shared one step at a time', () => {
     expect(most).toBe(1)
   })
 
-  it('calls keyed by different directories, such as a coder or reviewer session\'s own worktree, run at once', async () => {
+  it('calls for different repositories run at once', async () => {
     const order = []
     const step = (dir, name, ms) => withCheckoutLock(dir, async () => {
       order.push(`${name}-start`)
       await new Promise((resolve) => { setTimeout(resolve, ms) })
       order.push(`${name}-end`)
     })
-    await Promise.all([step('/owned/crew/alpha', 'slow', 20), step('/tmp/worktree-1', 'fast', 5)])
+    await Promise.all([step('/owned/crew/alpha', 'slow', 20), step('/owned/crew/beta', 'fast', 5)])
     expect(order).toEqual(['slow-start', 'fast-start', 'fast-end', 'slow-end'])
   })
 
-  it('a call that throws does not block the next call keyed by the same directory', async () => {
+  it('a call that throws does not block the next call for the same repository', async () => {
     const order = []
     await expect(withCheckoutLock('/owned/crew/alpha', async () => {
       order.push('first')
