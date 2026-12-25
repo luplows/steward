@@ -750,10 +750,10 @@ two minutes, while GitHub has not yet recorded it as `success` (pending, absent,
 only, with no head, and the pass is kept in memory for that pass alone, so a candidate found without
 a review in the same pass, or after a restart, keeps the one look. Attempts never overlap
 each other or a review, because the coordinator does one piece of admitted work at a time, so a scan
-that falls due during an attempt waits for it (ST-85 is to separate them). The coordinator keeps no
-ledger of attempts: a head whose attempt did not merge is tried again at a later scan, after the
-same checks, and so is a still-eligible one after a restart. The runway checks each request again
-and decides.
+that falls due during an attempt waits for it, and still will once ST-85 is built, which is to stop
+only a coding turn delaying the rest. The coordinator keeps no ledger of attempts: a head whose
+attempt did not merge is tried again at a later scan, after the same checks, and so is a
+still-eligible one after a restart. The runway checks each request again and decides.
 
 Each pass ends with one coding turn (`codeNextHandoff`,
 [`scripts/dispatch/handoff-coding.mjs`](scripts/dispatch/handoff-coding.mjs)), unless coding is

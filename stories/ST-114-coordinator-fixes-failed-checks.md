@@ -72,7 +72,8 @@ the same bound and come back to me.
 - Re-running a check, or waiting for one to be re-run.
 - Pull requests that no handoff produced, and steward's own story loop (`story.mjs`, `ci.mjs`),
   which is not changed.
-- Running a fix beside review or another coding session. ST-85 holds concurrency.
+- Running a fix beside a review, which is ST-85's, or beside another coding session, which ST-85
+  leaves out of scope too.
 
 ## Constraints
 

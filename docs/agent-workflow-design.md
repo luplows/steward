@@ -223,8 +223,8 @@ explicitly activated projects, independently of whether it reviewed the PR, only
 `land: true` is set on the project's `main`. Landing discovery shares the review
 `scanIntervalMinutes` by default. An optional per-user `landingScanIntervalMinutes` gives landing
 a separate due interval. The sequential coordinator can delay either scan while admitted work
-runs; these are due intervals, not independent worker clocks, and that limitation stays until
-ST-85.
+runs; these are due intervals, not independent worker clocks. ST-85 is to lift that limitation for
+a coding turn only: a review or a landing attempt will still delay a scan that falls due during it.
 
 After a scan's review turns the coordinator takes that scan's landing candidates one at a time. Just
 before each it checks that the project is still activated, that its current `main` has `land`
@@ -793,10 +793,11 @@ admits, reviews or lands (crew, 2026-11-25, after the 0.3.0 release review's sta
 finished entries; its own file and the later head, crew, 2026-11-26). Surviving evidence and a
 specific crew action are shown in `coordinator status` and `handoff list`, without dedicated
 notifications, whether or not a coordinator is running. No general concurrent scheduler, automatic
-fixer or exceptional process reconciliation is required for this initial slice; ST-85 holds that
-later boundary. Considered but not chosen for 0.3: automatic selection from the ready story queue,
-reapproval moving to the back of FIFO, mandatory historical-snapshot review, active change
-monitoring, automatic restart retries, and separate alert infrastructure.
+fixer or exceptional process reconciliation is required for this initial slice. Of these, ST-85
+takes only running a coding turn beside the rest, and ST-111 built the fixer. Considered but not
+chosen for 0.3: automatic selection from the ready story queue, reapproval moving to the back of
+FIFO, mandatory historical-snapshot review, active change monitoring, automatic restart retries, and
+separate alert infrastructure.
 
 **The coordinator fixes a blocked handoff's pull request, a bounded number of times** (crew,
 2026-12-08; built by ST-111, `scripts/dispatch/handoff-fix.mjs`). When the pull request a completed
