@@ -143,8 +143,8 @@ opt-in and separately authorized by each project's `main` settings; activation a
 landing permission. Landing discovery shares the review scan cadence by default; an optional
 per-OS-user landing interval can separate them (ST-83, ST-84). In 0.2, intervals indicate when
 scans are due, not guaranteed execution while previously admitted work is active. Repeated
-bounded landing attempts are acceptable; the runway remains the final gate. General
-scan/execution concurrency is deferred to 0.5.
+bounded landing attempts are acceptable; the runway remains the final gate. Running
+coding beside scans is left to 0.5.
 
 A bounded `steward upgrade --to v0.2.0` command proposes a draft pull request for a supported
 v0.1.0 installation, preserving client configuration and authorization and refusing modified
@@ -202,7 +202,7 @@ Respond to blocking reviews and qualifying failed checks through bounded correct
 the existing work, followed by fresh independent review of each changed head. Persist or derive
 retry bounds across restarts, and escalate when progress stops or the bound is reached. Failed
 setup, cancelled checks and unrelated infrastructure failures must not cause indefinite retries.
-Which failed checks qualify and the retry/recovery contracts require story refinement.
+ST-114 says which failed checks qualify, and the retry and recovery contracts for them.
 
 The scope, decided by the crew on 2026-12-11:
 

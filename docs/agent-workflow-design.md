@@ -264,17 +264,14 @@ overlap, because it runs one piece of admitted work at a time; manual commands a
 The runway's checks remain authoritative. Installation or activation never authorizes landing by
 itself.
 
-**Planned (ST-85)** (crew, 2026-11-07) In 0.4, separate due discovery from
-admitted review, coding, fixing and landing work, so a long session cannot delay
-due scans. Execution capacity, duplicate prevention, restart and stop semantics
-are work-type-specific. This is a draft to refine after 0.3 coding evidence;
-it does not defer 0.3's bounded execution, duplicate prevention or recovery.
-The crew moved it to 0.5 on 2026-12-08 (`outline.md`, "Product roadmap"). On 2026-12-11 the crew
-settled it in its simplest form: a coding turn runs beside scans, reviews and landing attempts,
-with at most one coder and one review at once and no capacity setting; the coordinator's own git
-commands in a project's checkout run one at a time; nothing new is recorded, and work held back
-is looked at again at a later pass. The options considered were capacity settings, and deferring
-it past 0.5.0.
+**Planned (ST-85)** (crew, 2026-12-11) A coding turn, a handoff or a fix, runs beside scans, reviews
+and landing attempts, so a coding session delays none of them. At most one coder and one review run
+at once, landing attempts run one at a time, and no setting changes these numbers. A review or a
+landing attempt still delays a scan that falls due during it. The coordinator's own git commands in
+a project's checkout run one at a time; nothing new is recorded, and work held back is looked at
+again at a later pass. This replaces the crew's draft of 2026-11-07, which would have separated
+scans from all admitted work. The options considered were capacity settings, and deferring it past
+0.5.0.
 
 ## Principles
 
@@ -794,8 +791,8 @@ finished entries; its own file and the later head, crew, 2026-11-26). Surviving 
 specific crew action are shown in `coordinator status` and `handoff list`, without dedicated
 notifications, whether or not a coordinator is running. No general concurrent scheduler, automatic
 fixer or exceptional process reconciliation is required for this initial slice. Of these, ST-85
-takes only running a coding turn beside the rest, and ST-111 built the fixer. Considered but not
-chosen for 0.3: automatic selection from the ready story queue, reapproval moving to the back of
+takes only running a coding turn beside the rest, and the fixer has since been built. Considered but
+not chosen for 0.3: automatic selection from the ready story queue, reapproval moving to the back of
 FIFO, mandatory historical-snapshot review, active change monitoring, automatic restart retries, and
 separate alert infrastructure.
 
