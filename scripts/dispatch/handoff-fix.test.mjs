@@ -355,12 +355,13 @@ describe('ST-114: a fix of failed checks', () => {
     expect(fixed.labelled).toEqual([])
   })
 
-  it('ST-114/AC-3: a label that cannot be added is reported as a problem, and the pull request is still listed at the bound', async () => {
+  it('ST-114/AC-3: a label that cannot be added is said where the pull request is listed at the bound', async () => {
     const github = fakeGithub({ default: blockedPull(h, blocks(ROUND_BOUND, BLOCKED)) })
     github.addReviewBlocked = async () => { throw new Error('GitHub answered 403') }
     const { atBound, problems } = await selectFix({ homedir: homeWith([h]), github })
     expect(atBound).toHaveLength(1)
-    expect(problems).toEqual([{ repo: REPO, handoffId: 'H-1', number: 11, reason: 'GitHub answered 403' }])
+    expect(atBound[0].reason).toContain('review-blocked could not be added, and a later scan tries again: GitHub answered 403')
+    expect(problems).toEqual([])
   })
 
   it('ST-114/AC-1: landWhen is read from the settings of the owned checkout once it is at main, once for a project in a selection', async () => {

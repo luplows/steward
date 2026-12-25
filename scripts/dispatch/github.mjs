@@ -355,9 +355,8 @@ export async function ghAuthToken() {
 }
 
 const PR = '[1-9][0-9]*'
-// [method, path after the repo, permitted body keys or null for none, and, for one
-// request, what its body must be]: the shapes
-// of the REST requests the `build*` functions above produce for `repo`, and
+// [method, path after the repo, permitted body keys or null for none, and, for one request, a
+// check of its body]: the shapes of the REST requests the `build*` functions above produce for `repo`, and
 // nothing else. The one GraphQL request is admitted separately, below.
 const ALLOWED = [
   ['POST', new RegExp('^/pulls$'), ['title', 'body', 'head', 'base', 'draft']],

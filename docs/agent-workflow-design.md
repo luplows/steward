@@ -820,7 +820,7 @@ label's latest removal, with the fixes of failed checks alone (below), number fe
 `ROUND_BOUND`. The blocks are derived from GitHub and the fixes from the handoff's record, so no
 count is stored and it survives a restart; removing the label restarts it, and a fix admitted after a removal, for a
 block that was recorded before it, is told it is round 0. Each fix is recorded on the handoff
-before any side effect, one per blocked head, and a fix that commits nothing, stops, or is
+before any side effect, one per head, and a fix that commits nothing, stops, or is
 interrupted is not run again but listed for the crew. The usage limits are read before the record
 is written, as part of the admission: a fix they refuse is not admitted, records nothing, and a
 later turn admits it. Once recorded, a fix refused for any other reason ends `stopped`. A local

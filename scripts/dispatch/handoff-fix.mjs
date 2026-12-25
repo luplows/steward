@@ -99,8 +99,9 @@ const unfinished = (h) => (h.fixes ?? []).filter((f) => f.outcome === undefined)
 
 /**
  * What selection asks of GitHub, over `makeContext`, with its one write, `addReviewBlocked`, and over
- * `createChecksContext` for a head's checks; tests pass their own as `github`. `checksAt` reads the project's `landWhen` as landing does, from the
- * owned checkout brought to `main`, once for each project in a selection.
+ * `makeChecksContext` for a head's checks; tests pass their own as `github`. `checksAt` reads the
+ * project's `landWhen` as landing does, from the owned checkout brought to `main`, once for each
+ * project in a selection.
  */
 export function githubReader({ homedir, createContext: makeContext = createContext, createChecksContext: makeChecksContext = createChecksContext, updateCheckout = updateOwnedCheckout }) {
   const once = (read) => {
@@ -137,9 +138,9 @@ export function githubReader({ homedir, createContext: makeContext = createConte
  * one whose verdict is oldest first, each `{ handoff, pr, branch, headSha, round, roundsRemaining,
  * cause, findings, verdictAt }`; `atBound`, `[{ repo, handoffId, number, headSha, reason }]` for each
  * open pull request that carries `review-blocked`, or needs a fix and whose count is at
- * `ROUND_BOUND`, which is fixed no more; and `problems`, `[{ repo, handoffId, number, reason }]` for
- * each pull request that could not be read, or labelled. Rejects when the records or the projects
- * cannot be read.
+ * `ROUND_BOUND`, which is fixed no more, `reason` saying so when the label could not be added; and
+ * `problems`, `[{ repo, handoffId, number, reason }]` for each pull request that could not be read.
+ * Rejects when the records or the projects cannot be read.
  */
 export async function selectFix({ homedir = osHomedir(), createContext: makeContext = createContext, github = githubReader({ homedir, createContext: makeContext }) } = {}) {
   const { handoffs } = readHandoffs(handoffsPath(homedir))
@@ -172,13 +173,21 @@ export async function selectFix({ homedir = osHomedir(), createContext: makeCont
       const count = blocks + checksFixes
       if (count >= ROUND_BOUND) {
         const counted = `${blocks} blocking verdicts${checksFixes === 0 ? '' : ` and ${checksFixes} fixes of failed checks alone`} have been recorded since ${REVIEW_BLOCKED_LABEL} was last removed, the bound of ${ROUND_BOUND}`
-        atBound.push({
+        const entry = {
           ...at,
           reason: isFixed && blocks < ROUND_BOUND
             ? `${counted}, and this head has had its fix; a new head that needs one gets ${REVIEW_BLOCKED_LABEL} instead, and only removing that starts the count again`
             : `${counted}; only removing ${REVIEW_BLOCKED_LABEL} starts the count again, and a new head does not`,
-        })
-        if (!isFixed) await github.addReviewBlocked(h.repo, pr.number)
+        }
+        atBound.push(entry)
+        if (!isFixed) {
+          // It was read, so a label that cannot be added is said here and is no `problems` entry.
+          try {
+            await github.addReviewBlocked(h.repo, pr.number)
+          } catch (error) {
+            entry.reason += `; ${REVIEW_BLOCKED_LABEL} could not be added, and a later scan tries again: ${withoutCredentials(error.message)}`
+          }
+        }
         continue
       }
       if (isFixed) continue
