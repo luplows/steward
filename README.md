@@ -680,6 +680,9 @@ nothing, and starts no story coder or fixer of any other pull request. It lands 
 a project's `main` has `land: true`, by asking the pilot, which the runway then follows; it merges
 nothing itself. Verdicts go through the existing gate.
 
+`steward atc` is another name for `steward coordinator`, taking the same subcommands: the CLI maps
+both to the same module (`scripts/dispatch/cli.mjs`'s `COMMANDS`).
+
 ```sh
 steward coordinator start            # start it in the background
 steward coordinator status [--json]  # running, stopping or stopped, and what it is doing
