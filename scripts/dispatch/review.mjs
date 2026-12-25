@@ -78,6 +78,7 @@ import { resolveCheckout } from './manual-checkout.mjs'
 import { readUserConfig } from './user-config.mjs'
 import { FULL_HEAD_SHA, HONOURED_ASSOCIATIONS, reviewHeadRefusal, reviewTargetRefusal, verdictAtHead } from './review-eligibility.mjs'
 import { parseFrontmatter } from './queue.mjs'
+import { withCheckoutLock } from './checkout-lock.mjs'
 import { readRules } from './rules.mjs'
 import { readSettings } from './settings.mjs'
 import { spawnSession } from './spawn.mjs'
@@ -308,12 +309,13 @@ export function formatFindings({ verdict, findings, summary, sections }) {
 
 // --------------------------------------------------------------------- git
 
+/** ST-85/AC-3: no two calls on one repository run at once, from its checkout or a worktree of it. */
 async function git(cwd, args) {
-  const { stdout } = await execFileAsync('git', ['-c', 'core.quotepath=off', ...args], {
+  const { stdout } = await withCheckoutLock(cwd, () => execFileAsync('git', ['-c', 'core.quotepath=off', ...args], {
     cwd,
     maxBuffer: 64 * 1024 * 1024,
     windowsHide: true,
-  })
+  }))
   return stdout
 }
 

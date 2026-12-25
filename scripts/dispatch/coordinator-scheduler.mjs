@@ -39,27 +39,33 @@
  * checks failed, when there is one (`handoff-fix.mjs`, ST-111, ST-114), and otherwise codes the
  * oldest eligible handoff.
  *
- * When `coding` is given (ST-93), each pass ends with one coding turn (unless coding is blocked, as
- * below, or a scan came due during the pass, which is run first and before any coding),
- * `coding.turn` (`codeNextHandoff`, `handoff-coding.mjs`), after the due scans, review turns and
- * landing attempts of that pass: it admits the oldest eligible approved handoff and waits for its
- * bounded coding and publication, so at most one coder runs at a time, and that wait delays any
- * scan that comes due meanwhile, which runs once the turn is over. A turn that took a handoff to an
- * ending (`completed`, `stopped` or `held`) is followed at once by a new pass, which runs a scan if
- * one is due and then another coding turn; any other turn is followed by the wait for the next
- * scan, so a handoff returned to pending, or a failed selection, is looked at again only at a later
- * scan. A turn that cannot write its record (`blocked`) ends all coding until the coordinator is
- * restarted, and reviews and landing carry on.
+ * When `coding` is given (ST-93), each pass after its due scans, review turns and landing attempts
+ * starts at most one coding turn (unless coding is blocked, as below, or one is already running),
+ * `coding.turn` (`codeNextHandoff`, `handoff-coding.mjs`): it admits the oldest eligible approved
+ * handoff and runs its bounded coding and publication beside everything else (ST-85/AC-1), never
+ * waited for here, so a coding session delays no scan, review turn or landing attempt, and the
+ * intervals keep their times while it runs. At most one coding turn runs at a time (ST-85/AC-2): a
+ * handoff that is eligible at a pass where one is already running is looked at again only at a
+ * later pass, not when the running one ends, since nothing here wakes up early for that. A turn
+ * that cannot write its record (`blocked`) ends all coding until the coordinator is restarted, and
+ * reviews and landing carry on.
+ *
+ * The coordinator's own Git commands on a project's owned checkout -- the update to `main`, a
+ * worktree's creation or removal, a fetch and a push, wherever a review turn, a landing attempt or
+ * a coding turn makes one -- run one at a time (ST-85/AC-3, `checkout-lock.mjs`), a push from a
+ * worktree of that checkout included, whatever else runs beside them; a command a coder or reviewer
+ * session runs in its own worktree is not covered.
  *
  * The threat model is one member of the crew, one coordinator, one automatic review or landing
- * attempt at a time, on one machine. The bounds on usage are these turns, the reviewer's own checks
- * and the pilot's bounded waits. A person sees what
+ * attempt and one coding turn at a time, on one machine. The bounds on usage are these turns, the
+ * reviewer's own checks and the pilot's bounded waits. A person sees what
  * happened through `steward coordinator status`, which reads the fields `coordinator.report` writes
  * to the coordinator's record:
  *
  *   active           { repo, number, headSha } under review, or null
  *   nextScanAt       when the next scan, of either kind, is due, or null during a scan and its
- *                    turns, and when that time is past what a Date can hold, as the largest
+ *                    turns, whether or not a coding turn is running meanwhile (ST-85/AC-1), and
+ *                    when that time is past what a Date can hold, as the largest
  *                    interval accepted is
  *   nextLandingScanAt  when the landing scan is next due; only with a cadence of its own
  *   landingCandidates  [{ repo, number, headSha }] the latest landing scan found; only with
@@ -81,7 +87,8 @@
  *                    `not-attempted` when a recheck refused the candidate, and nothing was sent.
  *                    Only with `landing.attempt`
  *   codingActive     { repo, handoffId, branch, admissionId, admittedAt } of the handoff being
- *                    coded, or null; only with `coding`. While one is, `nextScanAt` is null
+ *                    coded, or null; only with `coding`. Shown beside `active` and `nextScanAt`,
+ *                    which a running coding turn no longer blanks (ST-85/AC-1, AC-5)
  *   lastCoding       { repo, handoffId, status, reason?, branch?, pr?, at } of the latest coding
  *                    turn that took a handoff, `status` being what `codeNextHandoff` resolved
  *                    (`completed`, `stopped`, `held`, `retry-later`, `not-admitted` or `blocked`),
@@ -90,7 +97,7 @@
  *                    only with `coding`
  *   fixActive        { repo, handoffId, pr, round, roundsRemaining, cause, headSha, admissionId, admittedAt } of
  *                    the fix of a handoff's pull request under way (ST-111), or null; only with
- *                    `coding`. While one is, `nextScanAt` is null. `lastCoding` has how it ended, as
+ *                    `coding`. `lastCoding` has how it ended, as
  *                    `fix-pushed`, `fix-no-change` or `fix-stopped`, with `pr`
  *   fixesAtBound     [{ repo, handoffId, number, headSha, reason }] the latest selection found fixed no
  *                    more: the pull request carries `review-blocked` or is at the round bound;
@@ -117,8 +124,6 @@ import { readSettings as readProjectSettings } from './settings.mjs'
 
 const USAGE_REFUSALS = ['over-usage', 'usage-unknown']
 const PASSING = ['pass', 'pass-with-observations']
-// How a fix of a handoff's pull request (ST-111) ends, as `codeNextFix` resolves it.
-const FIX_ENDINGS = ['fix-pushed', 'fix-no-change', 'fix-stopped']
 // The longest delay `setTimeout` takes; a longer one would fire at once.
 const MAX_TIMER_MS = 2 ** 31 - 1
 
@@ -501,37 +506,40 @@ export async function scheduleReviews({
   let codingBlocked = false
 
   /**
-   * One coding turn (ST-93): reports how it went, and resolves whether it carried a handoff to an
-   * ending (`completed`, `stopped` or `held`), after which another turn may follow at once. Any
-   * other ending waits for the next scan. A throw from the turn blocks coding, and no more.
+   * One coding turn (ST-93): reports how it went. A throw from the turn blocks coding, and no
+   * more. ST-85: the caller does not wait for this before looking at anything else, so its
+   * resolution carries no signal for the loop below; `codingInFlight` alone says whether one is
+   * running.
    */
   const codeTurn = async () => {
-    const turnReport = (fields) => report(fields.codingActive || fields.fixActive ? { ...fields, nextScanAt: null, ...(separateLanding && { nextLandingScanAt: null }) } : fields)
     let outcome
     try {
-      outcome = await coding.turn({ admit: coordinator.admit, report: turnReport })
+      outcome = await coding.turn({ admit: coordinator.admit, report })
     } catch (error) {
       outcome = { status: 'blocked', reason: `the coding turn failed: ${error.message}` }
     }
     const { status, handoffId, repo, reason, branch, pr, evidence } = outcome
-    if (status === 'admission-closed') return false
-    if (status === 'none') {
-      report({ codingProblem: null })
-      return false
+    if (status === 'admission-closed' || status === 'none') {
+      if (status === 'none') report({ codingProblem: null })
+      return
     }
     if (status === 'select-failed') {
       report({ codingProblem: withoutCredentials(`no handoff is coded until a later scan: ${reason}`) })
-      return false
+      return
     }
     const lastCoding = { ...(repo && { repo, handoffId }), status, ...(reason && { reason: withoutCredentials(reason) }), ...(branch && { branch }), ...(pr && { pr }), ...(evidence && { evidence }), at: now().toISOString() }
     if (status === 'blocked') {
       codingBlocked = true
       report({ lastCoding, codingProblem: withoutCredentials(`no handoff is coded until the coordinator is restarted: ${reason}`) })
-      return false
+      return
     }
     report({ lastCoding, codingProblem: null })
-    return ['completed', 'stopped', 'held', ...FIX_ENDINGS].includes(status)
   }
+
+  // ST-85/AC-2: the coding turn running now, or null; set only at the point in a pass where a new
+  // one would be admitted, and cleared once it ends, whatever it resolved. Never awaited by the
+  // loop below, so scans, review turns and landing attempts run beside it.
+  let codingInFlight = null
 
   // When each kind of scan is next due, in milliseconds since the epoch. Landing shares the review
   // scan unless it has an interval of its own.
@@ -558,20 +566,20 @@ export async function scheduleReviews({
         if (review) reviewDue = now().getTime() + intervalMinutes * 60_000
       }
       const nextDue = () => (separateLanding ? Math.min(reviewDue, landingDue) : reviewDue)
-      // A scan that came due while the turns ran is run now, after them, never beside them, and
-      // before any coding is admitted: a long review can leave landing discovery due, and it must
-      // not then wait through a whole coding session.
+      // A scan that came due while the turns ran is run now, after them, never beside them.
       if (nextDue() <= now().getTime()) continue
-      // The one coding turn of this pass, when nothing is due: the oldest eligible handoff, coded
-      // and published before anything else is looked at.
-      if (coding !== undefined && !codingBlocked) {
-        const carried = await codeTurn()
-        if (!admitting()) return
-        if (carried) continue
+      // ST-85/AC-1, AC-2: at most one coding turn runs at a time, started here and never waited
+      // for, so it runs beside the scans, review turns and landing attempts of every later pass. A
+      // handoff eligible now but not admitted, because one is already running, is looked at again
+      // only at a later pass: there is no wake-up when the running one ends.
+      if (coding !== undefined && !codingBlocked && codingInFlight === null) {
+        const turn = codeTurn()
+        codingInFlight = turn
+        turn.catch(() => {}).finally(() => {
+          if (codingInFlight === turn) codingInFlight = null
+        })
       }
       const next = nextDue()
-      // Anything that came due during the coding turn is run now too.
-      if (next <= now().getTime()) continue
       report({ nextScanAt: asDate(next), ...(separateLanding && { nextLandingScanAt: asDate(landingDue) }) })
       await Promise.race([wait(next - now().getTime()), coordinator.done])
     }

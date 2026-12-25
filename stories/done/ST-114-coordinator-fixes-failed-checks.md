@@ -17,43 +17,43 @@ the same bound and come back to me.
 
 ## Acceptance criteria
 
-- [ ] **AC-1** — **Which checks count.** A check at a pull request's head has failed, for this
+- [x] **AC-1** — **Which checks count.** A check at a pull request's head has failed, for this
       story, when it is one the project's `landWhen` names (any check, under `"all-checks"`),
       read from `main`'s `steward.config.json` as landing reads it, and it is a check run whose
       `status` is `completed` and `conclusion` is exactly `failure`, or a commit status whose
       `state` is exactly `failure`. `review/agent` never counts, as `checksGreen` leaves it out
       (`scripts/land/checks-green.mjs`). Any other conclusion or state (`cancelled`, `timed_out`,
       `action_required`, `startup_failure`, `stale`, `error`, still running) does not count.
-- [ ] **AC-2** — **Which pull requests are fixed.** A pull request is considered for a fix under
+- [x] **AC-2** — **Which pull requests are fixed.** A pull request is considered for a fix under
       ST-111's conditions (`selectFix`, `scripts/dispatch/handoff-fix.mjs`), with one change:
       instead of requiring the latest honoured verdict at its head to be a `block`, it requires a
       verdict at its head (any verdict) and either that verdict is a `block` or a check at the head
       has failed (AC-1) while none of the checks `landWhen` names is still running. A head with
       a recorded fix is still not fixed again, whatever caused it.
-- [ ] **AC-3** — **One bound for both.** The count AC-2 compares with `ROUND_BOUND` is the honoured
+- [x] **AC-3** — **One bound for both.** The count AC-2 compares with `ROUND_BOUND` is the honoured
       blocks counted as the gate counts them since `review-blocked` was last removed (as ST-111
       counts them), plus the fixes recorded for that pull request with `cause: 'checks'` (AC-5)
       admitted since that removal (or ever, with no removal). When a fix would be refused only
       because this count has reached `ROUND_BOUND` and the pull request does not carry
       `review-blocked`, the coordinator adds the label, so that removing it is the one way to
       start the count again, as for review blocks. `status` lists it at the bound, as ST-111 does.
-- [ ] **AC-4** — **What the coder is told.** The retry section (`retrySection`,
+- [x] **AC-4** — **What the coder is told.** The retry section (`retrySection`,
       `scripts/dispatch/invocation.mjs`) has `source: 'ci'` when no `block` is at the head, and
       `source: 'review'` when one is. Its findings name each failed check (AC-1) with its
       conclusion or state, and, for a check run that is a GitHub Actions job, the end of its log,
       cut to the same length `ci.mjs` cuts a log to (`CI_LOG_EXCERPT_MAX_CHARS`, imported, not
       restated). When a `block` is at the head as well, the verdict's findings come first, then
       the failed checks.
-- [ ] **AC-5** — **The record.** Each fix entry in the handoff's record gains `cause`: `review`,
+- [x] **AC-5** — **The record.** Each fix entry in the handoff's record gains `cause`: `review`,
       `checks` or `both`, written in the same locked write that admits it. `steward handoff show`
       and `status` give the cause with the fix. An entry written before this story, with no
       `cause`, reads as `review`.
-- [ ] **AC-6** — **Docs.** `README.md`'s "A fix of a handoff's pull request" says which failed
+- [x] **AC-6** — **Docs.** `README.md`'s "A fix of a handoff's pull request" says which failed
       checks a fix answers, that both kinds share one bound, and that the coordinator adds
       `review-blocked` at the bound when a review did not. `docs/agent-workflow-design.md`'s
       decision on fixing failed checks has its **Planned (ST-114)** marker removed, with the
       passage corrected wherever what was built differs.
-- [ ] **AC-7** — **Tests**, in Vitest, with GitHub and the coder faked as `handoff-fix.test.mjs`
+- [x] **AC-7** — **Tests**, in Vitest, with GitHub and the coder faked as `handoff-fix.test.mjs`
       fakes them:
       - a `failure` of a check `landWhen` names, at a head with a passing verdict, admits a fix
         whose retry section has `source: 'ci'` and names the check;
