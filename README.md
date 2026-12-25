@@ -893,9 +893,10 @@ coordinator adds the handoff being coded, shown beside the next scan, which stil
 (ST-85), the last coding turn's outcome, and why coding has stopped, or a selection failed. `status`
 and `steward handoff list` are how the crew learns of stopped work: there is no other alert. A write
 of these fields that fails is not fatal: the coordinator carries on, and what it writes next
-replaces them, so `status` can be behind until then. The record's only other writes are at the start and on a stop. On Windows
-a write can be refused while another process is reading the file, so a `start` that is watching for
-the record can occasionally cost the first scan's note of the next scan.
+replaces them, so `status` can be behind until then. The record's only other writes are at the start
+and on a stop. On Windows a write can be refused while another process is reading the file, so a
+`start` that is watching for the record can occasionally cost the first scan's note of the next
+scan.
 
 `stop` leaves a stop request, `~/.steward/state/coordinator.stop`, which the coordinator looks for a
 few times a second. On seeing it, the coordinator admits no more work, and that is the
