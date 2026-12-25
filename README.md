@@ -330,8 +330,7 @@ commits or edits after them. When the project's pull request template has one `#
 one `## Verification` and one `## Docs check` heading, and at most one `## Crew action required`,
 the command adds its text at the end of each and keeps the rest of the template. With no
 template, or an empty one, it uses steward's `Unit:` line and those three sections. Any other
-template follows the command's text as it is, unfilled, with its headings named for the crew to
-complete. An empty `Unit:` line, wherever the template puts it, is written as `Unit: none`: an
+template follows the command's text, unfilled, with its headings named for the crew to complete. An empty `Unit:` line, wherever the template puts it, is written as `Unit: none`: an
 upgrade implements no unit. A `Unit:` line with text of its own, or a template with no `Unit:` line
 at all, is left as it is. **What changed** names the installed and target pins, whether the target
 is a release or a commit with the version its `package.json` gives, the branch, the base, the head

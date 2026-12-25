@@ -1192,7 +1192,7 @@ describe('ST-97/AC-5: no template, an empty one and a custom one', () => {
     )
   })
 
-  it('ST-97/AC-5: a custom template is kept as it is, its sections are named for the crew, and it is never called ready', async () => {
+  it('ST-97/AC-5: a custom template is left unfilled, with only its empty Unit: line changed, its sections are named for the crew, and it is never called ready', async () => {
     const custom = 'Unit: \n\n# Notes\n\nOur own text, kept.\n\n## Testing\n\n- [ ] tried it\n'
     const patched = 'Unit: none\n\n# Notes\n\nOur own text, kept.\n\n## Testing\n\n- [ ] tried it\n'
     const r = await runUpgrade(['--to', 'v0.2.0'], world({ files: { [TEMPLATE_PATH]: custom } }))
@@ -1200,7 +1200,7 @@ describe('ST-97/AC-5: no template, an empty one and a custom one', () => {
     const body = r.opened.body
     expect(body.endsWith(`---\n\n${patched}`)).toBe(true)
     for (const title of ['What changed', 'Verification', 'Docs check']) expect(headingCount(body, title), title).toBe(0)
-    expect(body).toContain('because it has no `## What changed`, `## Verification`, `## Docs check` heading.')
+    expect(body).toContain('follows below, not filled in, because it has no `## What changed`, `## Verification`, `## Docs check` heading. Only its empty `Unit:` line was changed, to `Unit: none`. The crew completes')
     expect(body).toContain('The crew completes its sections ("Notes", "Testing"); `steward upgrade` did not, and does not say this pull request is ready for review.')
     expect(body).toContain("- Unit: the template's `Unit:` line was empty, so `steward upgrade` wrote it as `Unit: none`: an upgrade implements no unit.")
     expect(body).toMatch(/### Upgrade: verification\n\n\*\*Verified\*\*/)
@@ -1213,6 +1213,28 @@ describe('ST-97/AC-5: no template, an empty one and a custom one', () => {
     const r = await runUpgrade(['--to', 'v0.2.0'], world({ files: { [TEMPLATE_PATH]: text } }))
     expect(r.opened.body.endsWith(withUnitNone(text))).toBe(true)
     expect(r.opened.body).toContain('because it has more than one `## Verification` heading.')
+  })
+
+  it('ST-115/AC-1: a template that is not filled keeps its own Unit: text and each line ending, and is said to be as the project has it', async () => {
+    const text = 'Unit: see the ticket\r\n\n## Testing\r\n- [ ] tried it\n'
+    const r = await runUpgrade(['--to', 'v0.2.0'], world({ files: { [TEMPLATE_PATH]: text } }))
+    expect(r.opened.body.endsWith(`---\n\n${text}`)).toBe(true)
+    expect(r.opened.body).toContain('Its text is as the project has it. The crew completes')
+    expect(r.opened.body).not.toContain('was changed, to')
+  })
+
+  it('ST-115/AC-1: only the empty Unit: line of a template that is not filled changes, whatever its line endings', async () => {
+    const r = await runUpgrade(['--to', 'v0.2.0'], world({ files: { [TEMPLATE_PATH]: '# Ours\n\r\nUnit:\r\n\n## Testing\r\n' } }))
+    expect(r.opened.body.endsWith('---\n\n# Ours\n\r\nUnit: none\r\n\n## Testing\r\n')).toBe(true)
+  })
+
+  it('ST-115/AC-1: the note of a filled template says that its empty Unit: line changed, and says so only then', async () => {
+    const sections = '\n\n## What changed\n\n## Verification\n\n## Docs check\n'
+    const changed = "The template's own text is kept, except its empty `Unit:` line, now `Unit: none`: complete"
+    const empty = await runUpgrade(['--to', 'v0.2.0'], world({ files: { [TEMPLATE_PATH]: `Unit:${sections}` } }))
+    expect(empty.opened.body).toContain(changed)
+    const own = await runUpgrade(['--to', 'v0.2.0'], world({ files: { [TEMPLATE_PATH]: `Unit: see the ticket${sections}` } }))
+    expect(own.opened.body).toContain("The template's own text is kept: complete")
   })
 
   it('ST-97/AC-5: a template with no Unit: line gets none', async () => {

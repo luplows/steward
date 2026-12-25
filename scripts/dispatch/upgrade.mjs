@@ -420,7 +420,7 @@ export function bodySections(facts, frame) {
  * }`), or `null` when it has none. A template with the three `STANDARD_SECTIONS` gets `upgrade`'s
  * text at the end of each, and a `CREW_SECTION` at its end unless it has one; the rest of its text
  * is kept. With no template, or an empty one, the body is steward's own `Unit: none` line and three
- * sections, filled the same way. Any other template follows `upgrade`'s text, as it is, unfilled.
+ * sections, filled the same way. Any other template follows `upgrade`'s text, unfilled.
  * An empty `Unit:` line, wherever the template puts it, is written as `Unit: none`: an upgrade
  * implements no unit. A `Unit:` line with text of its own is left as it is.
  */
@@ -436,7 +436,7 @@ export function pullBody(facts) {
   else if (mapping.mapped) {
     note =
       `this body is the project's pull request template, ${code(template.path)}, with \`steward upgrade\`'s text added at the end of its ${sectionNames} ` +
-      `${mapping.hasCrew ? `and ${CREW_SECTION} sections` : `sections, and this ${CREW_SECTION} section added at its end`}. The template's own text is kept: ` +
+      `${mapping.hasCrew ? `and ${CREW_SECTION} sections` : `sections, and this ${CREW_SECTION} section added at its end`}. The template's own text is kept${read.unit?.value === '' ? ', except its empty `Unit:` line, now `Unit: none`' : ''}: ` +
       'complete what it asks for that `steward upgrade` did not.'
   } else {
     const reasons = [
@@ -445,24 +445,26 @@ export function pullBody(facts) {
     ]
     const headings = read.headings.map((h) => JSON.stringify(h.title))
     note =
-      `the project's pull request template, ${code(template.path)}, follows below as it is in the project, not filled in, because ${reasons.join(', and ')}. ` +
+      `the project's pull request template, ${code(template.path)}, follows below, not filled in, because ${reasons.join(', and ')}. ` +
+      `${read.unit?.value === '' ? 'Only its empty `Unit:` line was changed, to `Unit: none`. ' : 'Its text is as the project has it. '}` +
       `The crew completes ${headings.length === 0 ? 'it: it has no headings' : `its sections (${headings.join(', ')})`}; ` +
       '`steward upgrade` did not, and does not say this pull request is ready for review.'
   }
   const frame = { kind: standard ? 'standard' : 'project', unit: read.unit, note, templatePath: template?.path ?? null }
   const parts = bodySections(facts, frame)
   const eol = !standard && template.text.includes('\r\n') ? '\r\n' : '\n'
-  const patchedLines = withUnitNone(read.lines, read.unit)
-
   if (standard || mapping.mapped) {
     const fills = [...STANDARD_SECTIONS.map((title, i) => [title, [parts.whatChanged, parts.verification, parts.docsCheck][i]]), [CREW_SECTION, parts.crew]]
-    const lines = fillSections(patchedLines, read.headings, fills)
+    const lines = fillSections(withUnitNone(read.lines, read.unit), read.headings, fills)
     if (!mapping.hasCrew) {
       while (lines.length > 0 && lines.at(-1).trim() === '') lines.pop()
       lines.push('', `## ${CREW_SECTION}`, '', ...parts.crew, '')
     }
     return lines.join(eol)
   }
+  // Every other line of the template, and every line ending, stays as the project has it.
+  const kept = template.text.split(/(\r?\n)/)
+  if (read.unit?.value === '') kept[read.unit.index * 2] = 'Unit: none'
   return [
     '## Steward upgrade',
     '',
@@ -486,7 +488,7 @@ export function pullBody(facts) {
     '',
     '---',
     '',
-    patchedLines.join(eol),
+    kept.join(''),
   ].join('\n')
 }
 
