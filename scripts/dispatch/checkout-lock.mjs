@@ -2,9 +2,10 @@
  * Runs the coordinator's own Git commands on one repository one at a time (ST-85/AC-3), as a coding
  * turn runs beside reviews and landing attempts and they share a project's owned checkout.
  *
- * What takes the lock is each function that starts Git there: `git` in `coder.mjs` (handoffs and
- * fixes: fetches, worktrees, pushes), `git` in `review.mjs`, `readRules` (`rules.mjs`), `readUnit`
- * (`unit.mjs`) and `updateOwnedCheckout` (`project.mjs`). New code that starts Git in an owned
+ * What takes the lock is each function through which the coordinator starts Git there: `git` in
+ * `coder.mjs` (handoffs and fixes: fetches, worktrees, pushes), `git` in `review.mjs`, `readRules`
+ * (`rules.mjs`), `readUnit` (`unit.mjs`), `readSource` (`handoff.mjs`) and `updateOwnedCheckout`
+ * (`project.mjs`). New code that starts Git in an owned
  * checkout, or in a worktree of one, takes it too.
  *
  * The lock is the repository's, not the directory's: a worktree shares its checkout's refs and
