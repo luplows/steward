@@ -10,12 +10,10 @@ import { coordinatorPath, isRunning, runCoordinator, stopRequestPath } from './c
 import { createContext } from './github.mjs'
 import { admitReview, classifyResult, readReviews, reviewEnding, reviewsPath } from './review-admission.mjs'
 import { fixtureSettings, fixtureUserConfig } from './settings-fixture.mjs'
+import { until } from './test-support.mjs'
 
 const DISPATCH = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.join(DISPATCH, '..', '..')
-
-// A stand-in coordinator process starts and is killed for real in one of these tests.
-vi.setConfig({ testTimeout: 60_000 })
 
 // Every test has a temporary home directory of its own: the real `~/.steward/` is never read or
 // written. Reviews are stand-ins, and no test writes to GitHub or starts a model.
@@ -31,13 +29,6 @@ const freshHome = () => {
 }
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
-async function until(check, ms = 15_000) {
-  const end = Date.now() + ms
-  while (!check()) {
-    if (Date.now() > end) throw new Error('timed out')
-    await sleep(25)
-  }
-}
 
 // Every coordinator a test runs is stopped once its work has finished, and every process killed.
 const coordinators = []

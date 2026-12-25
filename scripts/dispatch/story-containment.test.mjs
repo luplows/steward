@@ -14,11 +14,6 @@ const git = (cwd, ...args) => execFileSync(
   { cwd, encoding: 'utf8' },
 ).trim()
 
-// OQ-113: every test in this file runs git, through scenario, MAIN or git
-// directly, which a machine running anything else has pushed past the 5 s
-// default.
-const CONTAINMENT_TEST_TIMEOUT = 30_000
-
 const STORY = (id) => `---
 id: ${id}
 title: A story
@@ -103,7 +98,7 @@ describe('OQ-82/AC-2: a conforming move with ticks', () => {
       write('stories/done/OQ-82-foo.md', STORY('OQ-82').replace('- [ ] **AC-1**', '- [x] **AC-1**'))
     })
     await expect(checkStoryContainment(args)).resolves.toEqual({ ok: true })
-  }, CONTAINMENT_TEST_TIMEOUT)
+  })
 })
 
 describe('OQ-82/AC-2: a conforming blocked: edit', () => {
@@ -112,7 +107,7 @@ describe('OQ-82/AC-2: a conforming blocked: edit', () => {
       write('stories/OQ-82-foo.md', STORY('OQ-82').replace('blocked: null', 'blocked: "waiting on the owner"'))
     })
     await expect(checkStoryContainment(args)).resolves.toEqual({ ok: true })
-  }, CONTAINMENT_TEST_TIMEOUT)
+  })
 })
 
 describe('OQ-82/AC-2: a second story added', () => {
@@ -125,7 +120,7 @@ describe('OQ-82/AC-2: a second story added', () => {
     const result = await checkStoryContainment(args)
     expect(result.ok).toBe(false)
     expect(result.violations).toContainEqual(expect.objectContaining({ file: 'stories/OQ-200-new.md' }))
-  }, CONTAINMENT_TEST_TIMEOUT)
+  })
 })
 
 describe('OQ-82/AC-2: another story\'s ACs edited', () => {
@@ -140,7 +135,7 @@ describe('OQ-82/AC-2: another story\'s ACs edited', () => {
     const found = result.violations.find((v) => v.file === 'stories/OQ-90-other.md')
     expect(found).toBeDefined()
     expect(found.line).toBeGreaterThan(0)
-  }, CONTAINMENT_TEST_TIMEOUT)
+  })
 })
 
 describe('OQ-82/AC-2: its own AC reworded', () => {
@@ -155,7 +150,7 @@ describe('OQ-82/AC-2: its own AC reworded', () => {
     const result = await checkStoryContainment(args)
     expect(result.ok).toBe(false)
     expect(result.violations).toContainEqual(expect.objectContaining({ file: 'stories/done/OQ-82-foo.md' }))
-  }, CONTAINMENT_TEST_TIMEOUT)
+  })
 })
 
 describe('OQ-82/AC-2: a tick removed', () => {
@@ -176,7 +171,7 @@ describe('OQ-82/AC-2: a tick removed', () => {
     const result = await checkStoryContainment({ ...args, branch: 'story/OQ-83-tick-removed' })
     expect(result.ok).toBe(false)
     expect(result.violations).toContainEqual(expect.objectContaining({ file: 'stories/OQ-83-preticked.md' }))
-  }, CONTAINMENT_TEST_TIMEOUT)
+  })
 })
 
 describe('OQ-82/AC-1 and AC-2: a story branch with no move that adds a story', () => {
@@ -187,7 +182,7 @@ describe('OQ-82/AC-1 and AC-2: a story branch with no move that adds a story', (
     const result = await checkStoryContainment(args)
     expect(result.ok).toBe(false)
     expect(result.violations).toContainEqual(expect.objectContaining({ file: 'stories/OQ-201-added.md' }))
-  }, CONTAINMENT_TEST_TIMEOUT)
+  })
 })
 
 describe('OQ-82/AC-3: a story-writing PR is not restricted', () => {
@@ -202,7 +197,7 @@ describe('OQ-82/AC-3: a story-writing PR is not restricted', () => {
 
     const result = await checkStoryContainment({ cwd: repo, base: MAIN(), head, branch: 'chore/add-stories' })
     expect(result).toEqual({ ok: true })
-  }, CONTAINMENT_TEST_TIMEOUT)
+  })
 })
 
 // ST-30: a base where OQ-82 is a `kind: spike` story and OQ-91 is already done.
@@ -237,7 +232,7 @@ describe("ST-30/AC-2 and AC-4: a spike's pull request adding drafts", () => {
       write('stories/OQ-301-second.md', DRAFT('OQ-301'))
     })
     await expect(checkStoryContainment(args)).resolves.toEqual({ ok: true })
-  }, CONTAINMENT_TEST_TIMEOUT)
+  })
 
   it("fails when an added story's Open questions holds only a placeholder", async () => {
     const args = spikeScenario('placeholder', () => {
@@ -248,7 +243,7 @@ describe("ST-30/AC-2 and AC-4: a spike's pull request adding drafts", () => {
     expect(result.violations).toContainEqual(
       expect.objectContaining({ file: 'stories/OQ-300-first.md', message: expect.stringContaining("not 'draft'") }),
     )
-  }, CONTAINMENT_TEST_TIMEOUT)
+  })
 
   it('fails when an added story has blocked: set', async () => {
     const args = spikeScenario('blocked', () => {
@@ -259,7 +254,7 @@ describe("ST-30/AC-2 and AC-4: a spike's pull request adding drafts", () => {
     expect(result.violations).toContainEqual(
       expect.objectContaining({ file: 'stories/OQ-300-first.md', message: expect.stringContaining("'blocked'") }),
     )
-  }, CONTAINMENT_TEST_TIMEOUT)
+  })
 
   it("fails when an added story's id is in stories/done/ at the merge base", async () => {
     const args = spikeScenario('id-in-done', () => {
@@ -270,7 +265,7 @@ describe("ST-30/AC-2 and AC-4: a spike's pull request adding drafts", () => {
     expect(result.violations).toContainEqual(
       expect.objectContaining({ file: 'stories/OQ-91-again.md', message: expect.stringContaining('merge base') }),
     )
-  }, CONTAINMENT_TEST_TIMEOUT)
+  })
 
   it('fails when two added files share one id', async () => {
     const args = spikeScenario('one-id-twice', () => {
@@ -280,7 +275,7 @@ describe("ST-30/AC-2 and AC-4: a spike's pull request adding drafts", () => {
     const result = await checkStoryContainment(args)
     expect(result.ok).toBe(false)
     expect(result.violations.filter((v) => v.message.includes('another file the pull request adds'))).toHaveLength(2)
-  }, CONTAINMENT_TEST_TIMEOUT)
+  })
 
   it("fails when an added file's name does not match the story filename pattern", async () => {
     const args = spikeScenario('bad-name', () => {
@@ -291,7 +286,7 @@ describe("ST-30/AC-2 and AC-4: a spike's pull request adding drafts", () => {
     expect(result.violations).toContainEqual(
       expect.objectContaining({ file: 'stories/notes.md', message: expect.stringContaining('filename pattern') }),
     )
-  }, CONTAINMENT_TEST_TIMEOUT)
+  })
 })
 
 describe("ST-30/AC-3 and AC-4: nothing else a spike's pull request does changes", () => {
@@ -303,7 +298,7 @@ describe("ST-30/AC-3 and AC-4: nothing else a spike's pull request does changes"
     const result = await checkStoryContainment(args)
     expect(result.ok).toBe(false)
     expect(result.violations).toContainEqual(expect.objectContaining({ file: 'stories/OQ-90-other.md' }))
-  }, CONTAINMENT_TEST_TIMEOUT)
+  })
 
   it('fails when it deletes a story', async () => {
     const args = spikeScenario('deletes-existing', () => {
@@ -312,7 +307,7 @@ describe("ST-30/AC-3 and AC-4: nothing else a spike's pull request does changes"
     const result = await checkStoryContainment(args)
     expect(result.ok).toBe(false)
     expect(result.violations).toContainEqual(expect.objectContaining({ file: 'stories/OQ-90-other.md' }))
-  }, CONTAINMENT_TEST_TIMEOUT)
+  })
 
   it('fails when it adds a file in stories/done/ or stories/retired/', async () => {
     const args = spikeScenario('adds-done-retired', () => {
@@ -324,7 +319,7 @@ describe("ST-30/AC-3 and AC-4: nothing else a spike's pull request does changes"
     expect(result.violations.map((v) => v.file)).toEqual(
       expect.arrayContaining(['stories/done/OQ-300-first.md', 'stories/retired/OQ-301-second.md']),
     )
-  }, CONTAINMENT_TEST_TIMEOUT)
+  })
 
 })
 
@@ -334,7 +329,7 @@ describe("ST-67/AC-3: any story's pull request may add drafts", () => {
       write('stories/OQ-300-first.md', DRAFT('OQ-300'))
     }, 'workflow')
     await expect(checkStoryContainment(args)).resolves.toEqual({ ok: true })
-  }, CONTAINMENT_TEST_TIMEOUT)
+  })
 
   it("ST-67/AC-3: a kind: workflow story's pull request still may not add a story that is not a draft", async () => {
     const args = spikeScenario('workflow-adds-non-draft', () => {
@@ -345,7 +340,7 @@ describe("ST-67/AC-3: any story's pull request may add drafts", () => {
     expect(result.violations).toContainEqual(
       expect.objectContaining({ file: 'stories/OQ-300-first.md', message: expect.stringContaining("not 'draft'") }),
     )
-  }, CONTAINMENT_TEST_TIMEOUT)
+  })
 
   it('ST-67/AC-3: a pull request that does not move its story still may not add one', async () => {
     const args = scenario('no-move-adds-draft', MAIN(), () => {
@@ -354,7 +349,7 @@ describe("ST-67/AC-3: any story's pull request may add drafts", () => {
     const result = await checkStoryContainment(args)
     expect(result.ok).toBe(false)
     expect(result.violations).toContainEqual(expect.objectContaining({ file: 'stories/OQ-300-first.md' }))
-  }, CONTAINMENT_TEST_TIMEOUT)
+  })
 })
 
 // ST-67: a story with an added line under `## Out of scope`, after the existing
@@ -391,7 +386,7 @@ describe.each(LAYOUTS)('ST-67/AC-1: an added exclusion, for a story $name', ({ n
   it('ST-67/AC-1: accepts lines added to its Out of scope', async () => {
     const args = scenario(`added-lines-${slug}`, MAIN(), () => edit(WITH_OUT_OF_SCOPE(AFTER_REVIEW(), AFTER_REVIEW('OQ-90'))))
     await expect(checkStoryContainment(args)).resolves.toEqual({ ok: true })
-  }, CONTAINMENT_TEST_TIMEOUT)
+  })
 
   it('ST-67/AC-1: fails a line in that form added in any other section', async () => {
     for (const heading of ['## Intent', '## Acceptance criteria', '## Constraints', '## Context', '## Open questions']) {
@@ -399,27 +394,27 @@ describe.each(LAYOUTS)('ST-67/AC-1: an added exclusion, for a story $name', ({ n
       const violations = await violationsOf(`other-section-${heading.replace(/\W+/g, '-')}`, text)
       expect(violations).toContainEqual(expect.objectContaining({ file }))
     }
-  }, CONTAINMENT_TEST_TIMEOUT)
+  })
 
   it('ST-67/AC-1: fails a line in that form above the first heading', async () => {
     const violations = await violationsOf('above-heading', STORY('OQ-82').replace('## Intent\n', `${AFTER_REVIEW()}\n\n## Intent\n`))
     expect(violations).toContainEqual(expect.objectContaining({ file }))
-  }, CONTAINMENT_TEST_TIMEOUT)
+  })
 
   it('ST-67/AC-1: fails a change to a line already there', async () => {
     const text = STORY('OQ-82').replace(NO_EXCLUSIONS, '## Out of scope\n\n*(nothing)*')
     expect(await violationsOf('changed-existing', text)).toContainEqual(expect.objectContaining({ file }))
-  }, CONTAINMENT_TEST_TIMEOUT)
+  })
 
   it('ST-67/AC-1: fails replacing a line already there with one in the form', async () => {
     const text = STORY('OQ-82').replace(NO_EXCLUSIONS, `## Out of scope\n\n${AFTER_REVIEW()}`)
     expect(await violationsOf('replaced-existing', text)).toContainEqual(expect.objectContaining({ file }))
-  }, CONTAINMENT_TEST_TIMEOUT)
+  })
 
   it('ST-67/AC-1: fails removing a line already there', async () => {
     const text = STORY('OQ-82').replace(NO_EXCLUSIONS, '## Out of scope\n')
     expect(await violationsOf('removed-existing', text)).toContainEqual(expect.objectContaining({ file }))
-  }, CONTAINMENT_TEST_TIMEOUT)
+  })
 
   it('ST-67/AC-2: fails an added line in any other form, naming the line', async () => {
     const forms = [
@@ -445,7 +440,7 @@ describe.each(LAYOUTS)('ST-67/AC-1: an added exclusion, for a story $name', ({ n
         message: expect.stringContaining('not in the form'),
       })])
     }
-  }, 2 * CONTAINMENT_TEST_TIMEOUT)
+  })
 
   it('ST-67/AC-2: fails a follow-up naming a story neither at the merge base nor added', async () => {
     const violations = await violationsOf('unknown-follow-up', WITH_OUT_OF_SCOPE(AFTER_REVIEW('OQ-999')))
@@ -453,7 +448,7 @@ describe.each(LAYOUTS)('ST-67/AC-1: an added exclusion, for a story $name', ({ n
       file,
       message: expect.stringContaining('OQ-999 is neither at the merge base nor added'),
     })])
-  }, CONTAINMENT_TEST_TIMEOUT)
+  })
 })
 
 describe('ST-67/AC-2: what a follow-up may name', () => {
@@ -467,12 +462,12 @@ describe('ST-67/AC-2: what a follow-up may name', () => {
     for (const followUp of ['none', 'OQ-90', 'OQ-91']) {
       await expect(checkStoryContainment(movedWithLine(followUp))).resolves.toEqual({ ok: true })
     }
-  }, CONTAINMENT_TEST_TIMEOUT)
+  })
 
   it('ST-67/AC-2: accepts a story the pull request adds as a draft', async () => {
     const args = movedWithLine('OQ-300', () => write('stories/OQ-300-later.md', DRAFT('OQ-300')))
     await expect(checkStoryContainment(args)).resolves.toEqual({ ok: true })
-  }, CONTAINMENT_TEST_TIMEOUT)
+  })
 
   it('ST-67/AC-2: fails a story id no file carries', async () => {
     const result = await checkStoryContainment(movedWithLine('OQ-301', () => write('stories/OQ-300-later.md', DRAFT('OQ-300'))))
@@ -481,7 +476,7 @@ describe('ST-67/AC-2: what a follow-up may name', () => {
       file: 'stories/done/OQ-82-foo.md',
       message: expect.stringContaining('OQ-301'),
     })])
-  }, CONTAINMENT_TEST_TIMEOUT)
+  })
 })
 
 describe('ST-67/AC-1: edits beside an added exclusion', () => {
@@ -499,19 +494,19 @@ describe('ST-67/AC-1: edits beside an added exclusion', () => {
     const ticked = WITH_OUT_OF_SCOPE(AFTER_REVIEW()).replace('- [ ] **AC-2**', '- [x] **AC-2**').replace('blocked: null', 'blocked: "waiting"')
     const passing = scenario('beside-pass', MAIN(), () => write('stories/OQ-82-foo.md', ticked))
     await expect(checkStoryContainment(passing)).resolves.toEqual({ ok: true })
-  }, CONTAINMENT_TEST_TIMEOUT)
+  })
 
   it('ST-67/AC-1: a reworded acceptance criterion still fails, naming its line', async () => {
     const changed = '- [ ] **AC-2** — Second thing, reworded.'
     const text = WITH_OUT_OF_SCOPE(AFTER_REVIEW()).replace('- [ ] **AC-2** — Second thing.', changed)
     await expectDisallowedAt('beside-reworded-ac', text, changed)
-  }, CONTAINMENT_TEST_TIMEOUT)
+  })
 
   it('ST-67/AC-1: a changed line in a section after the added line still fails, naming its line in the new file', async () => {
     const changed = '*(changed)*'
     const text = WITH_OUT_OF_SCOPE(AFTER_REVIEW()).replace('## Constraints\n\n*(none)*', `## Constraints\n\n${changed}`)
     await expectDisallowedAt('beside-changed-constraints', text, changed)
-  }, CONTAINMENT_TEST_TIMEOUT)
+  })
 })
 
 // Moved from review.test.mjs with resolveStory (ST-22/AC-1), unchanged.

@@ -8,10 +8,6 @@ import path from 'node:path'
 import { createContext } from './github.mjs'
 import { closingIssueNumbers, describeUnit, findUnitLink, readUnit, unitLineTexts } from './unit.mjs'
 
-// The readUnit tests build git repositories before each test; a slow machine
-// needs more than Vitest's default 10 s (hook) and 5 s (test).
-const GIT_TIMEOUT = 30_000
-
 const ALL = ['issue', 'file', 'other']
 const REPO = 'luplows/steward'
 
@@ -160,7 +156,7 @@ describe('ST-19/AC-2a: Unit: none with a link is a contradiction', () => {
   })
 })
 
-describe('ST-19/AC-3: readUnit', { timeout: GIT_TIMEOUT }, () => {
+describe('ST-19/AC-3: readUnit', () => {
   let tmp
   let repoDir
   const git = (cwd, ...args) =>
@@ -193,11 +189,11 @@ describe('ST-19/AC-3: readUnit', { timeout: GIT_TIMEOUT }, () => {
     git(tmp, 'clone', '-q', origin, repoDir)
     git(repoDir, 'fetch', '-q', 'origin', 'feature')
     git(repoDir, 'checkout', '-q', 'feature')
-  }, GIT_TIMEOUT)
+  })
 
   afterEach(async () => {
     await rm(tmp, { recursive: true, force: true })
-  }, GIT_TIMEOUT)
+  })
 
   const file = (target) => ({ kind: 'link', type: 'file', target })
 
