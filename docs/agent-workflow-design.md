@@ -223,7 +223,7 @@ explicitly activated projects, independently of whether it reviewed the PR, only
 `land: true` is set on the project's `main`. Landing discovery shares the review
 `scanIntervalMinutes` by default. An optional per-user `landingScanIntervalMinutes` gives landing
 a separate due interval. A review turn or a landing attempt still delays either scan while it
-runs; these are due intervals, not independent worker clocks. A coding turn (ST-85) does not: it
+runs; these are due intervals, not independent worker clocks. A coding turn does not: it
 runs beside both scans, so a coding session delays neither.
 
 After a scan's review turns the coordinator takes that scan's landing candidates one at a time. Just
@@ -261,10 +261,10 @@ admits no more attempts and lets the admitted one finish. The coordinator keeps 
 attempt beyond that record, so a later scan, or a restarted coordinator, may try a still-eligible
 head again, after the same checks; there is no durable exactly-once ledger. Its own attempts never
 overlap, because landing attempts and review turns run one after another; only a coding turn runs
-beside them (ST-85). Manual commands are not coordinated. The runway's checks remain authoritative.
+beside them. Manual commands are not coordinated. The runway's checks remain authoritative.
 Installation or activation never authorizes landing by itself.
 
-**Built (ST-85; crew, 2026-12-11)** A coding turn, a handoff or a fix, runs beside scans, reviews
+(crew, 2026-12-11) A coding turn, a handoff or a fix, runs beside scans, reviews
 and landing attempts, so a coding session delays none of them: it is started, not waited for, at the
 point in a pass where the coordinator would otherwise take one, and the pass goes on to its due
 scans at their own times. At most one coder and one review run at once, landing attempts run one at
@@ -761,9 +761,9 @@ automatically recode the newer unit.
 
 In each pass the coordinator services currently due review and landing under their present rules,
 then admits one oldest eligible coding handoff, if no coding turn is running, and starts its bounded
-coding and PR publication without waiting for them (ST-85, "Unattended landing and concurrency"). As
-first built (ST-93) it waited for the whole coding session, which delayed any scan, review or
-landing that fell due meanwhile. It stores the coding admission, with a unique identity, before any
+coding and PR publication without waiting for them ("Unattended landing and concurrency"). As first
+built it waited for the whole coding session, which delayed any scan, review or landing that fell
+due meanwhile. It stores the coding admission, with a unique identity, before any
 side effect: in one write the handoff's own record becomes `admitted` and gains the admission (its
 ID, the handoff, the approved revision, the repository, the intended branch and the time), so a
 handoff and its admission cannot disagree. Every writer of the handoff records (the commands,
@@ -802,8 +802,8 @@ admits, reviews or lands (crew, 2026-11-25, after the 0.3.0 release review's sta
 finished entries; its own file and the later head, crew, 2026-11-26). Surviving evidence and a
 specific crew action are shown in `coordinator status` and `handoff list`, without dedicated
 notifications, whether or not a coordinator is running. No general concurrent scheduler, automatic
-fixer or exceptional process reconciliation is required for this initial slice. Of these, ST-85 has
-since built only running a coding turn beside the rest, and the fixer has since been built.
+fixer or exceptional process reconciliation is required for this initial slice. Of these, only
+running a coding turn beside the rest, and the fixer, have since been built.
 Considered but not chosen for 0.3: automatic selection from the ready story queue, reapproval moving
 to the back of FIFO, mandatory historical-snapshot review, active change monitoring, automatic
 restart retries, and separate alert infrastructure.
