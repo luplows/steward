@@ -87,7 +87,7 @@ export function buildListPullRequestCommits(repo, number, page = 1) {
 }
 
 const ID = '[1-9][0-9]*'
-// [method, path after the repo]: the shapes of the four `build*` functions above.
+// [method, path after the repo]: the shapes of the three `build*` functions above and `buildGetJobLog`.
 const ALLOWED = [
   ['GET', new RegExp('^/actions/runs\\?head_sha=[0-9a-f]{40}&per_page=100$')],
   ['GET', new RegExp(`^/actions/runs/${ID}/jobs\\?per_page=100$`)],

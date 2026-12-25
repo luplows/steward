@@ -9,17 +9,23 @@
  * `checks-green.mjs` leaves it out for landing. Setup, infrastructure and flaky failures are not
  * told apart from failures in the change.
  *
- * It reads GitHub through its own context, which admits three GET requests and nothing else, as
- * `ci.mjs` and `land.mjs` have theirs: `github.mjs` does not reach checks, statuses or Actions.
+ * It has its own GitHub context, as `ci.mjs` and `land.mjs` have theirs, which admits three reads and
+ * one write, adding `review-blocked` to a pull request, and nothing else. `github.mjs`, which the
+ * story loop uses as well, reaches no checks, statuses or Actions and applies no label.
  */
+import { REVIEW_BLOCKED_LABEL } from '../land/apply-review-blocked.mjs'
 import { LAND_WHEN_ALL, REVIEW_CONTEXT, assertLandWhen, latestByName } from '../land/checks-green.mjs'
 import { ghAuthToken } from './github.mjs'
 import { CI_LOG_EXCERPT_MAX_CHARS, buildGetJobLog, excerptLog } from './job-log.mjs'
 
-function commitPath(repo, sha) {
+function repoPath(repo) {
   if (!/^[\w.-]+\/[\w.-]+$/.test(repo ?? '')) throw new Error(`repo must be "owner/name", got: ${repo}`)
+  return `https://api.github.com/repos/${repo}`
+}
+
+function commitPath(repo, sha) {
   if (!/^[0-9a-f]{40}$/.test(sha ?? '')) throw new Error(`head SHA must be the full 40-character lowercase hex SHA, got: ${sha}`)
-  return `https://api.github.com/repos/${repo}/commits/${sha}`
+  return `${repoPath(repo)}/commits/${sha}`
 }
 
 /** Request for a head's check runs, one page of up to 100: `parseCheckRuns` refuses a head with more. */
@@ -32,32 +38,44 @@ export function buildGetCommitStatus(repo, sha) {
   return { method: 'GET', url: `${commitPath(repo, sha)}/status?per_page=100` }
 }
 
-// The paths, after the repository, of the three requests: the two above and `buildGetJobLog`'s.
-const ALLOWED = [/^\/commits\/[0-9a-f]{40}\/check-runs\?per_page=100$/, /^\/commits\/[0-9a-f]{40}\/status\?per_page=100$/, /^\/actions\/jobs\/[1-9][0-9]*\/logs$/]
-
-/** Throws unless `request` is one of the three reads, of `repo`. `send` calls it before any network call. */
-export function assertAllowedChecksRequest(repo, request) {
-  const prefix = `https://api.github.com/repos/${repo}`
-  const url = typeof request?.url === 'string' ? request.url : ''
-  const rest = url.startsWith(`${prefix}/`) ? url.slice(prefix.length) : null
-  if (rest === null || request.method !== 'GET' || request.body !== undefined || !ALLOWED.some((re) => re.test(rest))) {
-    throw new Error(`refusing a request outside the reads this module performs: ${request?.method} ${url}`)
-  }
+/** Request to add `review-blocked`, and no other label, to a pull request. */
+export function buildAddReviewBlocked(repo, number) {
+  if (!Number.isInteger(number) || number <= 0) throw new Error(`pull request number must be a positive integer, got: ${number}`)
+  return { method: 'POST', url: `${repoPath(repo)}/issues/${number}/labels`, body: { labels: [REVIEW_BLOCKED_LABEL] } }
 }
 
-/** The context the reads run in. `fetch` and `getToken` are injectable; the token is read once, on first use. */
-export function createChecksContext({ repo, fetch = globalThis.fetch, getToken = ghAuthToken }) {
+// The paths, after the repository, of the three reads: two of the above and `buildGetJobLog`'s.
+const READS = [/^\/commits\/[0-9a-f]{40}\/check-runs\?per_page=100$/, /^\/commits\/[0-9a-f]{40}\/status\?per_page=100$/, /^\/actions\/jobs\/[1-9][0-9]*\/logs$/]
+const LABELS = /^\/issues\/[1-9][0-9]*\/labels$/
+const LABEL_BODY = JSON.stringify({ labels: [REVIEW_BLOCKED_LABEL] })
+
+/** Throws unless `request` is one of the three reads or the one write, of `repo`. `send` calls it before any network call. */
+export function assertAllowedFixRequest(repo, request) {
+  const prefix = repoPath(repo)
+  const url = typeof request?.url === 'string' ? request.url : ''
+  const rest = url.startsWith(`${prefix}/`) ? url.slice(prefix.length) : ''
+  const isRead = request?.method === 'GET' && request.body === undefined && READS.some((re) => re.test(rest))
+  const isLabel = request?.method === 'POST' && LABELS.test(rest) && JSON.stringify(request.body) === LABEL_BODY
+  if (!isRead && !isLabel) throw new Error(`refusing a request outside the operations this module performs: ${request?.method} ${url}`)
+}
+
+/** The context the requests run in. `fetch` and `getToken` are injectable; the token is read once, on first use. */
+export function createFixContext({ repo, fetch = globalThis.fetch, getToken = ghAuthToken }) {
   let token
   return {
     repo,
     async send(request) {
-      assertAllowedChecksRequest(repo, request)
+      assertAllowedFixRequest(repo, request)
       token ??= await getToken()
       const response = await fetch(request.url, {
-        method: 'GET',
-        headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' },
+        method: request.method,
+        headers: {
+          Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28',
+          ...(request.body !== undefined && { 'Content-Type': 'application/json' }),
+        },
+        ...(request.body !== undefined && { body: JSON.stringify(request.body) }),
       })
-      if (!response.ok) throw new Error(`GET ${request.url} failed: ${response.status} ${await response.text()}`)
+      if (!response.ok) throw new Error(`${request.method} ${request.url} failed: ${response.status} ${await response.text()}`)
       // A job's log is plain text, not JSON.
       return request.url.endsWith('/logs') ? response.text() : response.json()
     },
@@ -113,6 +131,11 @@ export function evaluateChecks({ checkRuns, statuses, landWhen }) {
     if (status && status.state === 'failure') failed.push({ name, kind: 'status', state: status.state })
   }
   return { failed, running }
+}
+
+/** Adds `review-blocked` to a pull request; GitHub leaves one that carries it as it is. */
+export async function addReviewBlocked(ctx, number) {
+  await ctx.send(buildAddReviewBlocked(ctx.repo, number))
 }
 
 /** `evaluateChecks` of `headSha`'s checks, read from GitHub. */

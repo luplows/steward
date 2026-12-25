@@ -78,10 +78,10 @@ import {
 import { readCodexUsage, spawnCodexCoder } from './codex.mjs'
 import { withoutCredentials } from './coordinator-scheduler.mjs'
 import {
-  addReviewBlocked, createContext, getPullRequestState, listPullRequestComments, listReviewBlockedRemovals, replacePullRequestBody,
+  createContext, getPullRequestState, listPullRequestComments, listReviewBlockedRemovals, replacePullRequestBody,
 } from './github.mjs'
 import { cleanUpKeeping } from './handoff-coder.mjs'
-import { composeCheckFindings, createChecksContext, readFailedChecks } from './handoff-checks.mjs'
+import { addReviewBlocked, composeCheckFindings, createFixContext, readFailedChecks } from './handoff-checks.mjs'
 import { buildHandoffBody } from './handoff-publish.mjs'
 import { causeOf, describeSource, handoffsPath, keptWhere, readHandoffs, updateHandoffs } from './handoff.mjs'
 import { installDependencies } from './install.mjs'
@@ -98,12 +98,12 @@ const text = (value) => (typeof value === 'string' && value !== '' ? value : nul
 const unfinished = (h) => (h.fixes ?? []).filter((f) => f.outcome === undefined)
 
 /**
- * What selection asks of GitHub, over `makeContext`, with its one write, `addReviewBlocked`, and over
- * `makeChecksContext` for a head's checks; tests pass their own as `github`. `checksAt` reads the
- * project's `landWhen` as landing does, from the owned checkout brought to `main`, once for each
- * project in a selection.
+ * What selection asks of GitHub: over `makeContext`, the pull request, and over `makeFixContext`, a
+ * head's checks and the one write, `addReviewBlocked`. Tests pass their own as `github`. `checksAt`
+ * reads the project's `landWhen` as landing does, from the owned checkout brought to `main`, once for
+ * each project in a selection.
  */
-export function githubReader({ homedir, createContext: makeContext = createContext, createChecksContext: makeChecksContext = createChecksContext, updateCheckout = updateOwnedCheckout }) {
+export function githubReader({ homedir, createContext: makeContext = createContext, createFixContext: makeFixContext = createFixContext, updateCheckout = updateOwnedCheckout }) {
   const once = (read) => {
     const held = new Map()
     return (repo) => {
@@ -112,7 +112,7 @@ export function githubReader({ homedir, createContext: makeContext = createConte
     }
   }
   const of = once((repo) => makeContext({ repo }))
-  const checksOf = once((repo) => makeChecksContext({ repo }))
+  const fixOf = once((repo) => makeFixContext({ repo }))
   const landWhenOf = once(async (repo) => {
     const owned = ownedCheckoutPath(homedir, repo)
     try {
@@ -126,9 +126,9 @@ export function githubReader({ homedir, createContext: makeContext = createConte
     pull: (repo, number) => getPullRequestState(of(repo), number),
     comments: (repo, number) => listPullRequestComments(of(repo), number),
     removals: (repo, number) => listReviewBlockedRemovals(of(repo), number),
-    checksAt: async (repo, headSha) => readFailedChecks(checksOf(repo), headSha, await landWhenOf(repo)),
-    checkFindings: (repo, failed) => composeCheckFindings(checksOf(repo), failed),
-    addReviewBlocked: (repo, number) => addReviewBlocked(of(repo), number),
+    checksAt: async (repo, headSha) => readFailedChecks(fixOf(repo), headSha, await landWhenOf(repo)),
+    checkFindings: (repo, failed) => composeCheckFindings(fixOf(repo), failed),
+    addReviewBlocked: (repo, number) => addReviewBlocked(fixOf(repo), number),
   }
 }
 

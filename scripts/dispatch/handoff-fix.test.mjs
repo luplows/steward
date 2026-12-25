@@ -373,14 +373,14 @@ describe('ST-114: a fix of failed checks', () => {
       mkdirSync(dir, { recursive: true })
       writeFileSync(path.join(dir, 'steward.config.json'), JSON.stringify(fixtureSettings({ repo: REPO, landWhen: ['test'] })))
     }
-    const createChecksContext = ({ repo }) => ({ repo, async send({ url }) {
+    const createFixContext = ({ repo }) => ({ repo, async send({ url }) {
       return url.includes('/check-runs') ? { total_count: 2, check_runs: ['test', 'lint'].map((name, id) => ({ id: id + 1, name, status: 'completed', conclusion: 'failure', app: { slug: 'github-actions' } })) } : { total_count: 0, statuses: [] }
     } })
-    const reader = githubReader({ homedir: home, createChecksContext, updateCheckout })
+    const reader = githubReader({ homedir: home, createFixContext, updateCheckout })
     expect((await reader.checksAt(REPO, BLOCKED)).failed.map((c) => c.name)).toEqual(['test'])
     await reader.checksAt(REPO, BLOCKED)
     expect(updated).toEqual([owned])
-    const broken = githubReader({ homedir: home, createChecksContext, updateCheckout: async () => { throw new Error('no network') } })
+    const broken = githubReader({ homedir: home, createFixContext, updateCheckout: async () => { throw new Error('no network') } })
     await expect(broken.checksAt(REPO, BLOCKED)).rejects.toThrow('could not be read from the settings on main: no network')
   })
 

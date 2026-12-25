@@ -10,8 +10,7 @@
  * fourth: list every open pull request against a given base branch, with its
  * draft state and its author's association -- what `writer-prs.mjs` scans.
  * ST-19 adds a fifth, a read: one issue of the repository by number, which
- * `unit.mjs` uses to read a pull request's unit. ST-114 adds one, a write: adding
- * `review-blocked` to a pull request. The reads of a head's checks are `handoff-checks.mjs`'s own.
+ * `unit.mjs` uses to read a pull request's unit.
  *
  * Shape (AC-2): every operation has a pure `build*` function that returns the
  * request that *would* be sent, and a pure `parse*` function for the response.
@@ -25,9 +24,8 @@
  *    derives it from the marker comment `composeMarkerComment` produces.
  *  - Trigger any workflow. Only the owner, or `land.mjs` run by the dispatcher (OQ-50), triggers
  *    the landing sweep, and `land.mjs` has its own allowlist.
- *  - Count rounds, or decide what a verdict means (OQ-48). It creates an issue with labels
- *    (OQ-112), and the one label it adds to a pull request is `review-blocked`, when
- *    `handoff-fix.mjs` says that the round bound is reached (ST-114).
+ *  - Apply a label to a pull request, count rounds, or decide what a verdict
+ *    means (OQ-48). It creates an issue with labels (OQ-112), never applies one.
  *  - Spawn sessions, render prompts, or read stories (AC-7).
  *
  * The marker grammar is the gate's: `scripts/land/apply-verdict.mjs` reads a marker with
@@ -66,8 +64,6 @@ const FIELDS_RE = /^<!--[^\S\n]*agent-review[^\S\n]+head=(\S+)[^\S\n]+verdict=(\
 const WELL_FORMED_RE =
   /<!--[^\S\n]*agent-review[^\S\n]+head=([0-9a-f]{40})[^\S\n]+verdict=(pass-with-observations|pass|block|fail)[^\S\n]*-->/g
 const SHA_RE = /^[0-9a-f]{40}$/
-// The gate's label, as `scripts/land/apply-review-blocked.mjs`, which imports this module, names it.
-const REVIEW_BLOCKED = 'review-blocked'
 
 // ---------------------------------------------------------------- requests
 
@@ -147,11 +143,6 @@ export function buildGetPullRequestState(repo, number) {
 
 export function buildGetPullRequestLabels(repo, number) {
   return { method: 'GET', url: `${repoPath(repo)}/issues/${requirePrNumber(number)}/labels?per_page=100` }
-}
-
-/** Request to add `review-blocked`, and no other label, to a pull request, as an issue (ST-114/AC-3). */
-export function buildAddReviewBlocked(repo, number) {
-  return { method: 'POST', url: `${repoPath(repo)}/issues/${requirePrNumber(number)}/labels`, body: { labels: [REVIEW_BLOCKED] } }
 }
 
 export function buildListComments(repo, number, page = 1) {
@@ -355,8 +346,8 @@ export async function ghAuthToken() {
 }
 
 const PR = '[1-9][0-9]*'
-// [method, path after the repo, permitted body keys or null for none, and, for one request, a
-// check of its body]: the shapes of the REST requests the `build*` functions above produce for `repo`, and
+// [method, path after the repo, permitted body keys or null for none]: the shapes
+// of the REST requests the `build*` functions above produce for `repo`, and
 // nothing else. The one GraphQL request is admitted separately, below.
 const ALLOWED = [
   ['POST', new RegExp('^/pulls$'), ['title', 'body', 'head', 'base', 'draft']],
@@ -371,7 +362,6 @@ const ALLOWED = [
   ['GET', new RegExp('^/pulls\\?base=[^&]+&state=open&per_page=100&page=[1-9][0-9]*$'), null],
   ['GET', new RegExp('^/issues\\?labels=[^&]+&state=open&per_page=100&page=[1-9][0-9]*$'), null],
   ['POST', new RegExp('^/issues$'), ['title', 'body', 'labels']],
-  ['POST', new RegExp(`^/issues/${PR}/labels$`), ['labels'], (body) => JSON.stringify(body) === JSON.stringify({ labels: [REVIEW_BLOCKED] })],
 ]
 
 // The only GraphQL request admitted: `buildConvertPullRequestToDraft`'s shape.
@@ -408,7 +398,7 @@ export function assertAllowedRequest(repo, request) {
   }
   const keys = rule[2]
   const bodyKeys = request.body === undefined ? [] : Object.keys(request.body)
-  if (keys === null ? bodyKeys.length > 0 : bodyKeys.some((k) => !keys.includes(k)) || rule[3]?.(request.body) === false) {
+  if (keys === null ? bodyKeys.length > 0 : bodyKeys.some((k) => !keys.includes(k))) {
     throw new Error(`refusing a request with an unexpected body: ${request.method} ${url}`)
   }
 }
@@ -467,15 +457,10 @@ export async function listReviewBlockedRemovals(ctx, number) {
   for (let page = 1; ; page++) {
     const json = await ctx.send(buildListIssueEvents(ctx.repo, number, page))
     for (const event of json) {
-      if (event.event === 'unlabeled' && event.label?.name === REVIEW_BLOCKED) found.push({ createdAt: event.created_at })
+      if (event.event === 'unlabeled' && event.label?.name === 'review-blocked') found.push({ createdAt: event.created_at })
     }
     if (json.length < 100) return found
   }
-}
-
-/** Adds `review-blocked` to a pull request (ST-114/AC-3); GitHub leaves one that carries it as it is. */
-export async function addReviewBlocked(ctx, number) {
-  await ctx.send(buildAddReviewBlocked(ctx.repo, number))
 }
 
 export async function postComment(ctx, number, body) {

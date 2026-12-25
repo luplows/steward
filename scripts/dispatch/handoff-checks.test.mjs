@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { composeCheckFindings, createChecksContext, evaluateChecks, readFailedChecks } from './handoff-checks.mjs'
+import { addReviewBlocked, composeCheckFindings, createFixContext, evaluateChecks, readFailedChecks } from './handoff-checks.mjs'
 import { CI_LOG_EXCERPT_MAX_CHARS } from './job-log.mjs'
 
 const run = (name, conclusion, extra = {}) => ({ id: 1, name, status: 'completed', conclusion, isActionsJob: true, ...extra })
@@ -65,13 +65,14 @@ describe('ST-114/AC-1: which checks have failed', () => {
   })
 })
 
-describe('ST-114: the reads of GitHub', () => {
+describe('ST-114: the requests to GitHub', () => {
   const SHA = 'a'.repeat(40)
   const base = 'https://api.github.com/repos/acme/widgets'
   const ctxWith = (...answers) => {
     const urls = []
-    const fetch = async (url) => { urls.push(url); const json = answers.shift(); return { ok: true, status: 200, json: async () => json, text: async () => json } }
-    return { urls, ctx: createChecksContext({ repo: 'acme/widgets', fetch, getToken: async () => 't' }) }
+    const inits = []
+    const fetch = async (url, init) => { urls.push(url); inits.push(init); const json = answers.shift(); return { ok: true, status: 200, json: async () => json, text: async () => json } }
+    return { urls, inits, ctx: createFixContext({ repo: 'acme/widgets', fetch, getToken: async () => 't' }) }
   }
 
   it('ST-114/AC-1: a head\'s check runs and statuses are read, and a run says whether it is a GitHub Actions job', async () => {
@@ -103,9 +104,23 @@ describe('ST-114: the reads of GitHub', () => {
     expect(urls).toEqual([`${base}/actions/jobs/5/logs`])
   })
 
-  it('ST-114: any other request is refused before any network call', async () => {
+  it('ST-114/AC-3: review-blocked is added to a pull request', async () => {
+    const { urls, inits, ctx } = ctxWith([])
+    await addReviewBlocked(ctx, 7)
+    expect(urls).toEqual([`${base}/issues/7/labels`])
+    expect(inits[0].method).toBe('POST')
+    expect(JSON.parse(inits[0].body)).toEqual({ labels: ['review-blocked'] })
+    await expect(addReviewBlocked(ctx, 0)).rejects.toThrow(/positive integer/)
+  })
+
+  it('ST-114: any other request, another label or a removal among them, is refused before any network call', async () => {
     const { urls, ctx } = ctxWith()
     const refused = [
+      { method: 'POST', url: `${base}/issues/7/labels`, body: { labels: ['other'] } },
+      { method: 'POST', url: `${base}/issues/7/labels`, body: { labels: ['review-blocked', 'other'] } },
+      { method: 'POST', url: `${base}/issues/7/labels` },
+      { method: 'PUT', url: `${base}/issues/7/labels`, body: { labels: ['review-blocked'] } },
+      { method: 'DELETE', url: `${base}/issues/7/labels/review-blocked` },
       { method: 'POST', url: `${base}/actions/jobs/5/rerun` },
       { method: 'POST', url: `${base}/statuses/${SHA}`, body: { state: 'success' } },
       { method: 'GET', url: `${base}/commits/main/check-runs?per_page=100` },
