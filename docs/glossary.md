@@ -161,8 +161,10 @@ Where a file defines the thing, the entry names it, and the file is the authorit
 - **stuck** — a story whose branch is on `origin` with no open flight and no recent claim. It is
   raised as a `loop-stuck` issue, and two open issues stop the loop (`STUCK_ISSUE_LIMIT`,
   `scripts/dispatch/loop.mjs`).
-- **`review-blocked`** — the label the gate puts on a flight after three `block` verdicts. Once the
-  label has been removed by hand, only verdicts recorded since the latest removal count.
+- **`review-blocked`** — the label the gate puts on a flight after three `block` verdicts. The
+  coordinator puts it on a handoff's flight when the verdicts and its fixes of failed checks alone
+  reach three together. Once the label has been removed by hand, only what was recorded since the
+  latest removal counts.
 - **`mergeable_state` `blocked`** — GitHub's word for a pull request whose required checks are not
   all green. Not the same as a grounded story or a `block` verdict.
 
@@ -184,7 +186,7 @@ hand-over; for the planning session's, it says the crew has nothing more to add.
   other coder takes the same work (`claimPushArgs`, `scripts/dispatch/coder.mjs`). A coder also
   takes a flight on a go-around, when the coordinator fixes a handoff's pull request
   (`scripts/dispatch/handoff-fix.mjs`). That fix works on the pull request's existing branch at the
-  blocked head and pushes no claim commit: its record on the handoff keeps a second fix of that head
+  head to be fixed and pushes no claim commit: its record on the handoff keeps a second fix of that head
   from starting.
 - **start** a session — steward, for a coder or a reviewer.
 - **push**, **open** — steward, for a coder's work; any other session, for its own.

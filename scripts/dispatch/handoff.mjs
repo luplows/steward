@@ -82,13 +82,18 @@ const DISMISSIBLE_STATUSES = ['completed', 'stopped', 'interrupted']
 const EXTRA_STATUSES = { hold: HOLD_STATUSES, admission: ['admitted'], completion: ['completed'], stop: ['stopped', 'interrupted'], fixes: ['completed'], dismissedAt: DISMISSIBLE_STATUSES }
 /**
  * The fixes of a completed handoff's pull request (ST-111), `fixes`, oldest first. An entry is
- * written when the coordinator admits the fix, with the first keys, and gains the second when the
- * run ends (`handoff-fix.mjs`). An entry with no ending is a fix under way, or one a `start` finds
- * and marks `interrupted`.
+ * written when the coordinator admits the fix, with the first keys and `cause`, and gains the second
+ * when the run ends (`handoff-fix.mjs`). An entry with no ending is a fix under way, or one a `start`
+ * finds and marks `interrupted`.
  */
 const FIX_KEYS = ['id', 'pr', 'headSha', 'round', 'at']
 const FIX_END_KEYS = ['outcome', 'endedAt', 'newHeadSha', 'reason']
 export const FIX_OUTCOMES = ['pushed', 'no-change', 'stopped', 'interrupted']
+/**
+ * What a fix answers (ST-114): a review's `block`, failed checks, or both. An entry written before
+ * there was a `cause` has none, and reads as `review` (`causeOf`).
+ */
+export const FIX_CAUSES = ['review', 'checks', 'both']
 const RECORD_KEYS = ['id', 'order', 'repo', 'source', 'status', 'version', 'approvedAt', 'text', 'provenance', 'history']
 const HISTORY_KEYS = ['version', 'approvedAt', 'text', 'provenance']
 const COMMIT_RE = /^[0-9a-f]{40}$/
@@ -170,16 +175,19 @@ function completionProblem({ completion }) {
   return null
 }
 
-/** Why `record.fixes` is not what the coordinator writes for the fixes of a pull request (ST-111), or null. */
+/** Why `record.fixes` is not what the coordinator writes for the fixes of a pull request (ST-111, ST-114), or null. */
 function fixesProblem({ fixes }) {
-  const shape = `must be a list of fixes, each with ${FIX_KEYS.join(', ')} and, once it ended, ${FIX_END_KEYS.join(', ')}`
+  const shape = `must be a list of fixes, each with ${FIX_KEYS.join(', ')}, optionally \`cause\`, and, once it ended, ${FIX_END_KEYS.join(', ')}`
   if (!Array.isArray(fixes)) return shape
   const ids = new Set()
   for (const fix of fixes) {
     const ended = isObject(fix) && 'outcome' in fix
-    if (!sameKeys(fix, ended ? [...FIX_KEYS, ...FIX_END_KEYS] : FIX_KEYS) || !isText(fix.id) || !isPr(fix.pr) || !isSha(fix.headSha)
-      || !Number.isSafeInteger(fix.round) || fix.round < 0 || !isTimestamp(fix.at) || ids.has(fix.id)) {
-      return `${shape}, with a unique ID, the pull request, the blocked head, the round and the time`
+    const hasCause = isObject(fix) && 'cause' in fix
+    const required = ended ? [...FIX_KEYS, ...FIX_END_KEYS] : FIX_KEYS
+    if (!sameKeys(fix, hasCause ? [...required, 'cause'] : required) || !isText(fix.id) || !isPr(fix.pr) || !isSha(fix.headSha)
+      || !Number.isSafeInteger(fix.round) || fix.round < 0 || !isTimestamp(fix.at) || ids.has(fix.id)
+      || (hasCause && !FIX_CAUSES.includes(fix.cause))) {
+      return `${shape}, with a unique ID, the pull request, the head, the round, the time, and a cause (${FIX_CAUSES.join(', ')}) if any`
     }
     ids.add(fix.id)
     if (!ended) continue
@@ -592,18 +600,25 @@ export function reportLines(r) {
   ]
 }
 
+/** The cause of the fix `fix` of the records, one of `FIX_CAUSES`. */
+export const causeOf = (fix) => fix.cause ?? 'review'
+
 /**
- * The fixes of the pull request of `h` (ST-111), oldest first, as `steward coordinator status`,
- * `list` and `show` give them: `{ handoffId, repo, unit, pr, round, headSha, at, outcome,
- * newHeadSha, reason, endedAt }`. `outcome` is `running` for a fix with no ending in the record.
+ * The fixes of the pull request of `h` (ST-111, ST-114), oldest first, as `steward coordinator
+ * status`, `list` and `show` give them: `{ handoffId, repo, unit, pr, round, cause, headSha, at,
+ * outcome, newHeadSha, reason, endedAt }`. `outcome` is `running` for a fix with no ending in the
+ * record.
  */
 export const fixReports = (h) => (h.fixes ?? []).map((f) => ({
-  handoffId: h.id, repo: h.repo, unit: describeSource(h.source), pr: f.pr, round: f.round, headSha: f.headSha, at: f.at,
+  handoffId: h.id, repo: h.repo, unit: describeSource(h.source), pr: f.pr, round: f.round, cause: causeOf(f), headSha: f.headSha, at: f.at,
   outcome: f.outcome ?? 'running', newHeadSha: f.newHeadSha ?? null, reason: f.reason ?? null, endedAt: f.endedAt ?? null,
 }))
 
+/** What was wrong at `headSha`, the head a fix with the cause `cause` answers, for the crew to read. */
+export const causeText = ({ cause = 'review', headSha }) => `${{ review: 'blocked', checks: 'checks failed', both: 'blocked and checks failed' }[cause]} at head ${headSha}`
+
 /** One fix of `fixReports`, in a line. */
-export const fixLine = (r) => `fix: round ${r.round} of pull request #${r.pr.number}, blocked at head ${r.headSha}: ${r.outcome}${r.newHeadSha === null ? '' : `, new head ${r.newHeadSha}`}${r.reason === null ? '' : ` (${r.reason})`} (${r.endedAt ?? r.at})`
+export const fixLine = (r) => `fix: round ${r.round} of pull request #${r.pr.number}, ${causeText(r)}: ${r.outcome}${r.newHeadSha === null ? '' : `, new head ${r.newHeadSha}`}${r.reason === null ? '' : ` (${r.reason})`} (${r.endedAt ?? r.at})`
 
 /** The lines `list` and `show` give under a handoff the coordinator has taken. */
 const codingLines = (h, evidence) => [

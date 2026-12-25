@@ -47,7 +47,7 @@ export function assertLandWhen(landWhen) {
 }
 
 /** The latest of each name: the highest `id`, or the later one in the list where ids are absent. */
-function latestByName(items, nameOf) {
+export function latestByName(items, nameOf) {
   const latest = new Map()
   for (const item of items) {
     const name = nameOf(item)

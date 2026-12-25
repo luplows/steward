@@ -814,28 +814,33 @@ handoff produced is blocked at its head, and is open, not a draft and not labell
 `review-blocked`, the coordinator admits a fix as coding work, ahead of new handoffs: the handoff
 coder works on the existing branch from the approved snapshot and the verdict's findings, and
 steward pushes a fast-forward and replaces the pull request's body with one built as it publishes
-one. The title, the draft state and the labels do not change. The handoff's approval covers its
+one. The fix does not change the title, the draft state or the labels. The handoff's approval covers its
 fixes. The bound is the gate's own: a fix is admitted only while the blocks counted since the
-label's latest removal number fewer than `ROUND_BOUND`, so it is derived from GitHub, not stored,
-and survives a restart; removing the label restarts it, and a fix admitted after a removal, for a
+label's latest removal, with the fixes of failed checks alone (below), number fewer than
+`ROUND_BOUND`. The blocks are derived from GitHub and the fixes from the handoff's record, so no
+count is stored and it survives a restart; removing the label restarts it, and a fix admitted after a removal, for a
 block that was recorded before it, is told it is round 0. Each fix is recorded on the handoff
-before any side effect, one per blocked head, and a fix that commits nothing, stops, or is
+before any side effect, one per head, and a fix that commits nothing, stops, or is
 interrupted is not run again but listed for the crew. The usage limits are read before the record
 is written, as part of the admission: a fix they refuse is not admitted, records nothing, and a
 later turn admits it. Once recorded, a fix refused for any other reason ends `stopped`. A local
 branch of the pull request's name, left by an earlier fix with work it could not push, is renamed
 aside (`steward-kept/<branch>/<fix id>`), so that the crew's new head can be fixed.
 
-**Planned (ST-114)** (crew, 2026-12-11) **A failed check is fixed as a block is, within the same
-bound.** A check counts as failed when the project's `landWhen` names it (any, under
-`"all-checks"`) and it ended exactly `failure`. Any other conclusion, such as `cancelled` or
-`timed_out`, does not count. A head is fixed for its checks only once it has a verdict and none of
-those checks is still running, and one fix answers both a block and failed checks at the same head.
-Setup, infrastructure and flaky failures are not told apart. Each counts once per head, and the one
-bound, shared with review blocks, stops them: the count is the gate's blocks plus the fixes made
-for checks alone. When that count reaches the bound without a review's block, the coordinator adds
-`review-blocked` itself, so that removing the label is still the one way to start again. The
-options considered were a separate bound for failed checks, and leaving them out of 0.5.0.
+(crew, 2026-12-11) **A failed check is fixed as a block is, within the same bound.** A check counts
+as failed when the project's `landWhen` names it (any, under `"all-checks"`) and it ended exactly
+`failure`. Any other conclusion, such as `cancelled` or `timed_out`, does not count. A head is fixed
+for its checks only once it has a verdict and none of those checks is still running; a named check
+that the head does not have is not waited for, as it may never come. One fix answers both a block
+and failed checks at the same head, and a blocked head does not wait for its checks. The coder is
+told of each failed check, with the end of a GitHub Actions job's log, after the block's findings
+when there are any. Setup, infrastructure and flaky failures are not told apart. Each counts once
+per head, and the one bound, shared with review blocks, stops them: the count is the gate's blocks
+plus the fixes made for checks alone, for which each fix records its cause. When a head needs a fix
+and only that count refuses it, the coordinator adds `review-blocked` itself, so that removing the
+label is still the one way to start again; a head that has had its fix does not get the label, and
+is listed for the crew. The options considered were a separate bound for failed checks, and leaving
+them out of 0.5.0.
 
 (crew, 2026-11-10) The consuming project's applicable agent
 instructions govern attribution for agent-generated commits and proposed pull request text.
