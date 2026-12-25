@@ -35,8 +35,9 @@
  * of an attempt beyond the fields below, so a later scan, or a restarted coordinator, may try the
  * same head again.
  *
- * A coding turn first fixes a blocked pull request of a completed handoff, when there is one
- * (`handoff-fix.mjs`, ST-111), and otherwise codes the oldest eligible handoff.
+ * A coding turn first fixes a pull request of a completed handoff that a review blocked or whose
+ * checks failed, when there is one (`handoff-fix.mjs`, ST-111, ST-114), and otherwise codes the
+ * oldest eligible handoff.
  *
  * When `coding` is given (ST-93), each pass ends with one coding turn (unless coding is blocked, as
  * below, or a scan came due during the pass, which is run first and before any coding),
@@ -87,7 +88,7 @@
  *                    and, for `blocked`, `evidence`, `{ outcome, branch, headSha, pr, retained }`,
  *                    what the run is known to have left when its ending could not be written;
  *                    only with `coding`
- *   fixActive        { repo, handoffId, pr, round, roundsRemaining, headSha, admissionId, admittedAt } of
+ *   fixActive        { repo, handoffId, pr, round, roundsRemaining, cause, headSha, admissionId, admittedAt } of
  *                    the fix of a handoff's pull request under way (ST-111), or null; only with
  *                    `coding`. While one is, `nextScanAt` is null. `lastCoding` has how it ended, as
  *                    `fix-pushed`, `fix-no-change` or `fix-stopped`, with `pr`

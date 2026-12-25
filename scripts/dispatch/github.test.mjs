@@ -7,6 +7,8 @@ import path from 'node:path'
 import * as github from './github.mjs'
 import { applyVerdict } from '../land/apply-verdict.mjs'
 import {
+  addReviewBlocked,
+  buildAddReviewBlocked,
   buildConvertPullRequestToDraft,
   buildCreateIssue,
   buildCreatePullRequest,
@@ -70,6 +72,7 @@ function allBuiltRequests() {
     buildListIssuesByLabels: buildListIssuesByLabels(REPO, ['loop-stuck']),
     buildCreateIssue: buildCreateIssue(REPO, { title: 't', body: 'b', labels: ['loop-stuck'] }),
     buildGetIssue: buildGetIssue(REPO, 7),
+    buildAddReviewBlocked: buildAddReviewBlocked(REPO, 7),
   }
 }
 
@@ -391,7 +394,9 @@ describe('OQ-68/AC-7: module surface', () => {
     expect(Object.keys(github).sort()).toEqual(
       [
         'WRITABLE_VERDICTS',
+        'addReviewBlocked',
         'assertAllowedRequest',
+        'buildAddReviewBlocked',
         'buildConvertPullRequestToDraft',
         'buildCreateIssue',
         'buildCreatePullRequest',
@@ -536,6 +541,32 @@ describe('ST-19/AC-4: getting one issue by number', () => {
     ]
     for (const request of refused) await expect(ctx.send(request)).rejects.toThrow(/refusing/)
     expect(fetch.calls).toHaveLength(0)
+  })
+})
+
+describe('ST-114/AC-3: adding review-blocked', () => {
+  const ctxWith = (responses) => {
+    const fetch = fakeFetch(responses)
+    return { fetch, ctx: createContext({ repo: REPO, fetch, getToken: async () => 't' }) }
+  }
+  const base = `https://api.github.com/repos/${REPO}`
+
+  it('ST-114/AC-3: review-blocked is the one label that can be added, and none can be removed', async () => {
+    const { fetch, ctx } = ctxWith([{ json: [] }])
+    await addReviewBlocked(ctx, 7)
+    expect(fetch.calls).toHaveLength(1)
+    expect(fetch.calls[0].url).toBe(`${base}/issues/7/labels`)
+    expect(fetch.calls[0].init.method).toBe('POST')
+    expect(JSON.parse(fetch.calls[0].init.body)).toEqual({ labels: ['review-blocked'] })
+    const refused = [
+      { method: 'POST', url: `${base}/issues/7/labels`, body: { labels: ['other'] } },
+      { method: 'POST', url: `${base}/issues/7/labels`, body: { labels: ['review-blocked', 'other'] } },
+      { method: 'POST', url: `${base}/issues/7/labels` },
+      { method: 'PUT', url: `${base}/issues/7/labels`, body: { labels: ['review-blocked'] } },
+      { method: 'DELETE', url: `${base}/issues/7/labels/review-blocked` },
+    ]
+    for (const request of refused) await expect(ctx.send(request)).rejects.toThrow(/refusing/)
+    expect(fetch.calls).toHaveLength(1)
   })
 })
 

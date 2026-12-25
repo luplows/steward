@@ -1,52 +1,52 @@
 /**
- * The coordinator's fix of a handoff's pull request (ST-111, extended by ST-114 to a failed
- * check): when a review `block`s, or a check `landWhen` names has failed, the pull request a
- * handoff produced, a coder fixes that pull request's branch, a bounded number of times, so that
- * the findings are acted on without the crew restarting the work, and work that keeps failing
- * stops and comes back to the crew. The design is `docs/agent-workflow-design.md`, "Approved
- * coding handoffs and sequential execution". `handoff-coding.mjs` codes a handoff to its first
- * pull request; this module changes that pull request afterwards. `coordinator.mjs` runs
- * `codeNextFix` before `codeNextHandoff` in the coordinator's one coding turn, so a fix is admitted
- * ahead of a pending handoff, and one coding session runs at a time.
+ * The coordinator's fix of a handoff's pull request (ST-111, ST-114): when a review `block`s the pull
+ * request a handoff produced, or its checks fail, a coder fixes that pull request's branch, a bounded
+ * number of times, so that the findings are acted on without the crew restarting the work, and work
+ * that keeps failing stops and comes back to the crew. The design is
+ * `docs/agent-workflow-design.md`, "Approved coding handoffs and sequential execution".
+ * `handoff-coding.mjs` codes a handoff to its first pull request; this module changes that pull
+ * request afterwards. `coordinator.mjs` runs `codeNextFix` before `codeNextHandoff` in the
+ * coordinator's one coding turn, so a fix is admitted ahead of a pending handoff, and one coding
+ * session runs at a time.
  *
  * `selectFix` decides which pull requests are fixed. One is only when all of these hold: it is the
  * pull request of a `completed` handoff of an activated project (the handoff's `completion`) and
  * its head is the handoff's branch; it is open and not a draft; it does not carry `review-blocked`;
- * a verdict is at its current head (any verdict), and either that verdict is a `block` or a check
- * the project's `landWhen` names has failed at the head (`handoff-checks.mjs`'s `evaluateChecks`:
- * a check run `completed` with `conclusion` exactly `failure`, or a commit status whose `state` is
- * exactly `failure`) while none of those checks is still running; the count this story shares with
- * ST-111's bound -- the honoured blocks since `review-blocked`'s latest removal, counted as the
- * gate counts them (`countBlockingVerdicts` and `latestRemoval` of
- * `scripts/land/apply-review-blocked.mjs`), plus the fixes recorded for this pull request with
- * `cause: 'checks'` admitted since that removal -- numbers fewer than `ROUND_BOUND`; and no fix is
- * recorded for that head. It also lists the pull requests at the bound, for `status`, and, when a
- * fix would be refused only for having reached the bound and the pull request does not already
- * carry `review-blocked`, adds the label itself (ST-114's AC-3): the one write `selectFix` makes.
+ * there is an honoured verdict at its current head, and either the latest is a `block`, or a check
+ * that `landWhen` names, in the settings on the project's `main`, has failed there and none that it
+ * names is still running (`handoff-checks.mjs` says which checks have failed); the count is below
+ * `ROUND_BOUND`; and no fix is recorded for that head. One fix answers both a `block` and the
+ * checks that have failed at the same head.
+ *
+ * The count is of what has happened since `review-blocked` was last removed: the honoured blocks, as
+ * the gate counts them (`countBlockingVerdicts` and `latestRemoval` of
+ * `scripts/land/apply-review-blocked.mjs`), and the fixes recorded for the pull request that no
+ * `block` caused (`cause: 'checks'`). When it has reached the bound, and nothing else stops the fix
+ * of a head that needs one, `selectFix` adds `review-blocked`, so that removing it is the one way to
+ * start the count again, whichever kind reached it. That is its one write. It also lists the pull
+ * requests at the bound, for `status`.
  *
  * The admission is the handoff's own record. In one locked write, before any side effect, the
- * handoff gains a fix in `fixes`, `{ id, pr, headSha, round, cause, at }` (`cause`: `review`,
- * `checks` or `both`, ST-114), and that entry gains `{ outcome, endedAt, newHeadSha, reason }` when
+ * handoff gains a fix in `fixes`, `{ id, pr, headSha, round, cause, at }`, `cause` being `review`,
+ * `checks` or `both`, and that entry gains `{ outcome, endedAt, newHeadSha, reason }` when
  * the run ends: `pushed`, `no-change` (the coder committed nothing), `stopped` (anything else, with
- * the reason, among them the branch having moved on `origin` since the block) or, written by
+ * the reason, among them the branch having moved on `origin` since the selection) or, written by
  * `interruptFixes` for the next `start`, `interrupted`. A head with any recorded fix is not fixed
  * again, whatever its outcome. The usage limits are checked before the entry is written
  * (`pickFixChoice`), as part of the admission: a fix over its limit, or whose usage cannot be read,
  * is not admitted, writes nothing and resolves `retry-later`, so a later turn admits it. Once the
  * entry is written, every refusal is recorded as `stopped`.
  *
- * `executeFix` works in a fresh worktree of the owned checkout at the head that was blocked, on the
- * pull request's existing branch, with the handoff coder on the handoff's approved snapshot and a
- * retry section (`retrySection`): the round (the count above), the rounds remaining after it
- * (`ROUND_BOUND` less one less the count, so the last fix is told none remain), the branch, and
- * findings whose `source` is `'ci'` when no `block` is at the head and `'review'` when one is
- * (ST-114's AC-4): the verdict's findings first when a `block` is at the head, then each failed
- * check named with its conclusion or state and, for a check run that is a GitHub Actions job, the
- * end of its log (`handoff-checks.mjs`'s `composeCheckFindings`). It pushes what the coder
- * committed to that branch with `pushBranch`, a fast-forward of the blocked head and never forced,
- * and replaces the pull request's body with one `buildHandoffBody` makes from the fix's `## PR
- * body`, so the `Unit:` line, closing reference and provenance are steward's. The title, the draft
- * state and the labels are not changed, except the one `review-blocked` addition above.
+ * `executeFix` works in a fresh worktree of the owned checkout at the head selected, on the pull
+ * request's existing branch, with the handoff coder on the handoff's approved snapshot and a retry
+ * section (`retrySection`): the round (the count, and for a fix of checks alone one more, as that fix
+ * is itself counted), the rounds remaining after it (`ROUND_BOUND` less one less the count, so the
+ * last fix is told none remain), the branch, and the findings: the `block`'s, when there is one, and
+ * then each failed check, a GitHub Actions job's with the end of its log. It pushes what the coder
+ * committed to that branch with `pushBranch`, a fast-forward of that head and never forced, and
+ * replaces the pull request's body with one `buildHandoffBody` makes from the fix's `## PR body`, so
+ * the `Unit:` line, closing reference and provenance are steward's. It does not change the title, the
+ * draft state or the labels.
  *
  * `codeNextFix` resolves `{ status, handoffId?, repo?, pr?, branch?, reason?, ... }`, `status` being
  *
@@ -78,10 +78,10 @@ import {
 import { readCodexUsage, spawnCodexCoder } from './codex.mjs'
 import { withoutCredentials } from './coordinator-scheduler.mjs'
 import {
-  addLabel, createContext, getPullRequestState, listPullRequestComments, listReviewBlockedRemovals, replacePullRequestBody,
+  addReviewBlocked, createContext, getPullRequestState, listPullRequestComments, listReviewBlockedRemovals, replacePullRequestBody,
 } from './github.mjs'
 import { cleanUpKeeping } from './handoff-coder.mjs'
-import { composeCheckFindings, readFailedChecks, readLandWhen } from './handoff-checks.mjs'
+import { composeCheckFindings, createChecksContext, readFailedChecks } from './handoff-checks.mjs'
 import { buildHandoffBody } from './handoff-publish.mjs'
 import { causeOf, describeSource, handoffsPath, keptWhere, readHandoffs, updateHandoffs } from './handoff.mjs'
 import { installDependencies } from './install.mjs'
@@ -98,49 +98,50 @@ const text = (value) => (typeof value === 'string' && value !== '' ? value : nul
 const unfinished = (h) => (h.fixes ?? []).filter((f) => f.outcome === undefined)
 
 /**
- * The reads of GitHub that selection makes, over `makeContext`, and the one write (ST-114's AC-3,
- * `addReviewBlocked`); tests pass their own as `github`. `landWhen` is read once per repository per
- * scan and cached, since it is the project's own setting, not the pull request's.
+ * What selection asks of GitHub, over `makeContext`, with its one write, `addReviewBlocked`, and over
+ * `createChecksContext` for a head's checks; tests pass their own as `github`. `checksAt` reads the project's `landWhen` as landing does, from the
+ * owned checkout brought to `main`, once for each project in a selection.
  */
-function githubReader(makeContext) {
-  const contexts = new Map()
-  const of = (repo) => {
-    if (!contexts.has(repo)) contexts.set(repo, makeContext({ repo }))
-    return contexts.get(repo)
+export function githubReader({ homedir, createContext: makeContext = createContext, createChecksContext: makeChecksContext = createChecksContext, updateCheckout = updateOwnedCheckout }) {
+  const once = (read) => {
+    const held = new Map()
+    return (repo) => {
+      if (!held.has(repo)) held.set(repo, read(repo))
+      return held.get(repo)
+    }
   }
-  const landWhens = new Map()
-  const landWhenOf = (repo) => {
-    if (!landWhens.has(repo)) landWhens.set(repo, readLandWhen(of(repo), repo))
-    return landWhens.get(repo)
-  }
+  const of = once((repo) => makeContext({ repo }))
+  const checksOf = once((repo) => makeChecksContext({ repo }))
+  const landWhenOf = once(async (repo) => {
+    const owned = ownedCheckoutPath(homedir, repo)
+    try {
+      await updateCheckout(owned)
+      return (await readSettings(owned)).landWhen
+    } catch (error) {
+      throw new Error(`the checks to consider could not be read from the settings on main: ${error.message}`)
+    }
+  })
   return {
     pull: (repo, number) => getPullRequestState(of(repo), number),
     comments: (repo, number) => listPullRequestComments(of(repo), number),
     removals: (repo, number) => listReviewBlockedRemovals(of(repo), number),
-    checksAt: async (repo, headSha) => readFailedChecks(of(repo), headSha, await landWhenOf(repo)),
-    checkFindings: (repo, failed) => composeCheckFindings(of(repo), failed),
-    addReviewBlocked: (repo, number) => addLabel(of(repo), number, REVIEW_BLOCKED_LABEL),
+    checksAt: async (repo, headSha) => readFailedChecks(checksOf(repo), headSha, await landWhenOf(repo)),
+    checkFindings: (repo, failed) => composeCheckFindings(checksOf(repo), failed),
+    addReviewBlocked: (repo, number) => addReviewBlocked(of(repo), number),
   }
-}
-
-/** The fixes of `fixes` for pull request `number`, with `cause: 'checks'` (`causeOf`), created strictly after `since` (ms), or all of them when `since` is null (ST-114's AC-3). */
-function countChecksFixes(fixes, number, since) {
-  return (fixes ?? []).filter((f) => f.pr.number === number && causeOf(f) === 'checks' && (since === null || Date.parse(f.at) > since)).length
 }
 
 /**
  * Which pull requests of the completed handoffs under `homedir` are to be fixed, per the module's
- * header. Resolves `{ candidates, atBound, problems }`: `candidates`, the pull requests to fix,
- * the one eligible longest ago first, each `{ handoff, pr, branch, headSha, round,
- * roundsRemaining, findings, cause, source, blockedAt }` (`source` is `retrySection`'s: `'ci'` for
- * `cause: 'checks'`, `'review'` otherwise); `atBound`, `[{ repo, handoffId, number, headSha,
- * reason }]` for each open pull request that carries `review-blocked` or whose count is at
- * `ROUND_BOUND` (which this call may itself have just applied, ST-114's AC-3), which is fixed no
- * more; and `problems`, `[{ repo, number, reason }]` for each pull request that could not be read.
- * Its one write is that label, applied only when the count would otherwise refuse a fix and the
- * pull request does not already carry it. Rejects when the records or the projects cannot be read.
+ * header. Resolves `{ candidates, atBound, problems }`: `candidates`, the pull requests to fix, the
+ * one whose verdict is oldest first, each `{ handoff, pr, branch, headSha, round, roundsRemaining,
+ * cause, findings, verdictAt }`; `atBound`, `[{ repo, handoffId, number, headSha, reason }]` for each
+ * open pull request that carries `review-blocked`, or needs a fix and whose count is at
+ * `ROUND_BOUND`, which is fixed no more; and `problems`, `[{ repo, handoffId, number, reason }]` for
+ * each pull request that could not be read, or labelled. Rejects when the records or the projects
+ * cannot be read.
  */
-export async function selectFix({ homedir = osHomedir(), createContext: makeContext = createContext, github = githubReader(makeContext) } = {}) {
+export async function selectFix({ homedir = osHomedir(), createContext: makeContext = createContext, github = githubReader({ homedir, createContext: makeContext }) } = {}) {
   const { handoffs } = readHandoffs(handoffsPath(homedir))
   const activated = readProjectsSync(projectsPath(homedir)).map((p) => p.repo)
   const candidates = []
@@ -161,33 +162,37 @@ export async function selectFix({ homedir = osHomedir(), createContext: makeCont
       const verdict = verdictAtHead(comments, pull.headSha)
       if (verdict === undefined) continue
       const isBlock = verdict.marker.verdict === 'block'
-      const { failed, waiting } = await github.checksAt(h.repo, pull.headSha)
-      // AC-2: a verdict that is not a block fixes the head only for its failed checks, and only
-      // once none of the checks landWhen names is still running.
-      if (!isBlock && (waiting || failed.length === 0)) continue
+      const { failed, running } = await github.checksAt(h.repo, pull.headSha)
+      if (!isBlock && (failed.length === 0 || running)) continue
       const since = latestRemoval(removals)
-      const count = countBlockingVerdicts(comments, since) + countChecksFixes(h.fixes, pr.number, since)
+      const fixes = (h.fixes ?? []).filter((f) => f.pr.number === pr.number)
+      const isFixed = fixes.some((f) => f.headSha === pull.headSha)
+      const blocks = countBlockingVerdicts(comments, since)
+      const checksFixes = fixes.filter((f) => causeOf(f) === 'checks' && (since === null || Date.parse(f.at) > since)).length
+      const count = blocks + checksFixes
       if (count >= ROUND_BOUND) {
-        // The label is never already on `pull` here: that case returned above. Adding it (ST-114's
-        // AC-3) is this call's one write.
-        await github.addReviewBlocked(h.repo, pr.number)
-        atBound.push({ ...at, reason: `${count} blocking verdicts and fixes of failed checks have been recorded since ${REVIEW_BLOCKED_LABEL} was last removed, the bound of ${ROUND_BOUND}; only removing ${REVIEW_BLOCKED_LABEL} starts the count again, and a new head does not` })
+        const counted = `${blocks} blocking verdicts${checksFixes === 0 ? '' : ` and ${checksFixes} fixes of failed checks alone`} have been recorded since ${REVIEW_BLOCKED_LABEL} was last removed, the bound of ${ROUND_BOUND}`
+        atBound.push({
+          ...at,
+          reason: isFixed && blocks < ROUND_BOUND
+            ? `${counted}, and this head has had its fix; a new head that needs one gets ${REVIEW_BLOCKED_LABEL} instead, and only removing that starts the count again`
+            : `${counted}; only removing ${REVIEW_BLOCKED_LABEL} starts the count again, and a new head does not`,
+        })
+        if (!isFixed) await github.addReviewBlocked(h.repo, pr.number)
         continue
       }
-      if ((h.fixes ?? []).some((f) => f.pr.number === pr.number && f.headSha === pull.headSha)) continue
-      const cause = isBlock ? (failed.length > 0 ? 'both' : 'review') : 'checks'
-      const checkFindings = failed.length > 0 ? await github.checkFindings(h.repo, failed) : ''
-      const findings = [isBlock ? findingsOf(verdict) : '', checkFindings].filter((s) => s !== '').join('\n\n')
+      if (isFixed) continue
+      const cause = !isBlock ? 'checks' : failed.length > 0 ? 'both' : 'review'
+      const findings = [...(isBlock ? [findingsOf(verdict)] : []), ...(failed.length > 0 ? [await github.checkFindings(h.repo, failed)] : [])].join('\n\n')
       candidates.push({
-        handoff: h, pr, branch, headSha: pull.headSha, round: count, roundsRemaining: ROUND_BOUND - 1 - count,
-        findings, cause, source: cause === 'checks' ? 'ci' : 'review', blockedAt: verdict.createdAt,
+        handoff: h, pr, branch, headSha: pull.headSha, round: cause === 'checks' ? count + 1 : count, roundsRemaining: ROUND_BOUND - 1 - count,
+        cause, findings, verdictAt: verdict.createdAt,
       })
     } catch (error) {
-      if (process.env.DEBUG_SELECTFIX) console.error('DEBUG', h.id, error)
       problems.push({ repo: h.repo, handoffId: h.id, number: pr.number, reason: withoutCredentials(error.message) })
     }
   }
-  candidates.sort((a, b) => Date.parse(a.blockedAt) - Date.parse(b.blockedAt))
+  candidates.sort((a, b) => Date.parse(a.verdictAt) - Date.parse(b.verdictAt))
   return { candidates, atBound, problems }
 }
 
@@ -256,7 +261,7 @@ export async function pickFixChoice({
  * only what the clean-up of the worktree throws, with `retained` on it.
  *
  *   handoff, fix   the handoff as the records hold it, and `{ id, pr, branch, headSha, round,
- *                  roundsRemaining, findings }`, `id` being the fix's entry
+ *                  roundsRemaining, cause, findings }`, `id` being the fix's entry
  *   others         as for `executeHandoff` (`handoff-coder.mjs`); `readPull` reads the pull request,
  *                  `replaceBody` replaces its body, `updateCheckout` brings the owned checkout to
  *                  `main`
@@ -294,7 +299,7 @@ export async function executeFix({
     return stopped('pull-request-unreadable', `pull request #${fix.pr.number} cannot be read: ${error.message}`)
   }
   if (pull.state !== 'open' || pull.draft || pull.headSha !== blocked || pull.labels.includes(REVIEW_BLOCKED_LABEL)) {
-    return stopped('pull-request-changed', `pull request #${fix.pr.number} is no longer open, ready, without ${REVIEW_BLOCKED_LABEL} and at the blocked head ${blocked}: it is ${pull.state}${pull.draft ? ', a draft' : ''}, at ${pull.headSha}`)
+    return stopped('pull-request-changed', `pull request #${fix.pr.number} is no longer open, ready, without ${REVIEW_BLOCKED_LABEL} and at the head ${blocked} to be fixed: it is ${pull.state}${pull.draft ? ', a draft' : ''}, at ${pull.headSha}`)
   }
 
   const who = await readGitIdentity(repoDir)
@@ -320,7 +325,7 @@ export async function executeFix({
   }
   const template = promptTemplate ?? readFileSync(HANDOFF_PROMPT, 'utf8')
 
-  // The branch is still the blocked head on origin, or nothing is made or pushed.
+  // The branch is still that head on origin, or nothing is made or pushed.
   let remote
   try {
     remote = await readRemoteTip(repoDir, branch)
@@ -328,7 +333,7 @@ export async function executeFix({
     return stopped('branch-unreadable', `${REMOTE}'s branches cannot be listed: ${String(error.stderr ?? '').trim() || error.message}`)
   }
   if (remote !== blocked) {
-    return stopped('branch-moved', `${branch} on ${REMOTE} is ${remote ?? 'gone'}, not the head ${blocked} that was blocked, so nothing was fixed or pushed`)
+    return stopped('branch-moved', `${branch} on ${REMOTE} is ${remote ?? 'gone'}, not the head ${blocked} to be fixed, so nothing was fixed or pushed`)
   }
   // An earlier fix's unpushed work on a local branch of this name is kept, under another name.
   let setAside = null
@@ -345,7 +350,7 @@ export async function executeFix({
   try {
     await git(repoDir, ['fetch', REMOTE, `+refs/heads/${branch}:refs/remotes/${REMOTE}/${branch}`])
     const fetched = (await git(repoDir, ['rev-parse', `${REMOTE}/${branch}`])).trim()
-    if (fetched !== blocked) return aside(stopped('branch-moved', `${branch} on ${REMOTE} is ${fetched}, not the head ${blocked} that was blocked, so nothing was fixed or pushed`))
+    if (fetched !== blocked) return aside(stopped('branch-moved', `${branch} on ${REMOTE} is ${fetched}, not the head ${blocked} to be fixed, so nothing was fixed or pushed`))
   } catch (error) {
     return aside(stopped('fetch-failed', `${branch} cannot be fetched: ${String(error.stderr ?? '').trim() || error.message}`))
   }
@@ -384,7 +389,7 @@ export async function executeFix({
   async function attempt() {
     let step = 'worktree'
     try {
-      // The worktree is the pull request's own branch at the blocked head: no claim commit, no new branch name.
+      // The worktree is the pull request's own branch at that head: no claim commit, no new branch name.
       await git(repoDir, ['worktree', 'add', '--no-track', '-b', branch, tree, blocked])
       state.worktreeAdded = true
       step = 'setup'
@@ -400,7 +405,7 @@ export async function executeFix({
         promptTemplate: template,
         repo: handoff.repo,
         handoff: { id: handoff.id, version: handoff.version, source: describeSource(handoff.source), text: handoff.text, rulesFile },
-        handoffRetry: { round: fix.round, roundsRemaining: fix.roundsRemaining, findings: fix.findings, source: fix.source ?? 'review' },
+        handoffRetry: { round: fix.round, roundsRemaining: fix.roundsRemaining, findings: fix.findings, source: fix.cause === 'checks' ? 'ci' : 'review' },
         branch,
         baseEnv,
         emptyGhConfigDir: ghConfigDir,
@@ -423,7 +428,7 @@ export async function executeFix({
       step = 'push'
       const tipNow = await readRemoteTip(repoDir, branch)
       if (tipNow !== blocked) {
-        return stopped('branch-moved', `${branch} on ${REMOTE} is ${tipNow ?? 'gone'} since the session started, not the head ${blocked} that was blocked, so nothing was pushed`, { session, ...ran })
+        return stopped('branch-moved', `${branch} on ${REMOTE} is ${tipNow ?? 'gone'} since the session started, not the head ${blocked} to be fixed, so nothing was pushed`, { session, ...ran })
       }
       const push = await pushBranch({ cwd: tree, branch, baseSha: blocked, hooksOff: viaCodex })
       if (push.status === 'nothing-committed' && push.paths.length === 0) {
@@ -454,12 +459,12 @@ export async function executeFix({
 }
 
 /**
- * Runs one fix turn for `homedir`, as the module's header says: the pull request blocked longest
- * ago that `selectFix` chooses, admitted, fixed and recorded.
+ * Runs one fix turn for `homedir`, as the module's header says: the first pull request that
+ * `selectFix` chooses, admitted, fixed and recorded.
  *
  *   admit    `coordinator.admit`: the turn's work runs as admitted work, so a stop waits for it
  *   report   `coordinator.report`; given `fixActive`, `{ repo, handoffId, pr, round, roundsRemaining,
- *            headSha, admissionId, admittedAt }` once admitted and `null` when the turn has ended;
+ *            cause, headSha, admissionId, admittedAt }` once admitted and `null` when the turn has ended;
  *            and, from each selection, `fixesAtBound`, the pull requests that are fixed no more, and
  *            `fixProblems`, `[{ repo, handoffId, number, reason }]`, those that could not be read
  *   select, pick, execute   `selectFix`, `pickFixChoice` and `executeFix`, for tests
@@ -511,7 +516,7 @@ export async function codeNextFix({
   })
 
   async function admitAndFix(candidate) {
-    const { pr, headSha, round, roundsRemaining, branch, cause, source } = candidate
+    const { pr, headSha, round, roundsRemaining, branch, cause } = candidate
     const named = { handoffId: candidate.handoff.id, repo: candidate.handoff.repo, pr, branch }
     // AC-2: the admission is under the usage limits, so they are read before it is written. A fix
     // they refuse is not admitted, and nothing is recorded for its head.
@@ -554,7 +559,7 @@ export async function codeNextFix({
     try {
       result = await execute({
         ...executeOptions, ...gh, homedir, now, handoff: h, picked,
-        fix: { id: entry.id, pr, branch, headSha, round, roundsRemaining, findings: candidate.findings, source },
+        fix: { id: entry.id, pr, branch, headSha, round, roundsRemaining, cause, findings: candidate.findings },
       })
     } catch (error) {
       thrown = error

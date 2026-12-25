@@ -8,7 +8,7 @@ import path from 'node:path'
 import { ROUND_BOUND } from '../land/apply-review-blocked.mjs'
 import { coordinatorPath, codingTurn, main as coordinatorMain, runCoordinator, stopRequestPath } from './coordinator.mjs'
 import { composeMarkerComment, parseMarkerComment } from './github.mjs'
-import { codeNextFix, executeFix, interruptFixes, selectFix } from './handoff-fix.mjs'
+import { codeNextFix, executeFix, githubReader, interruptFixes, selectFix } from './handoff-fix.mjs'
 import { handoffRecord, readRaw, writeHandoffs } from './handoff-fixture.mjs'
 import { handoffBranch } from './handoff-coder.mjs'
 import { handoffsPath, main as handoffMain, readHandoffs } from './handoff.mjs'
@@ -76,24 +76,25 @@ const comment = (verdict, headSha, { at = '2026-12-02T10:00:00.000Z', assoc = 'O
 }
 
 /**
- * What GitHub says of each pull request, by number: `{ pull, comments, removals, checks }`.
- * `checks` (ST-114) defaults to no failed checks and none still running, so a test written for
- * ST-111 alone, with no checks of its own, behaves exactly as it did. `addReviewBlocked` records
- * each pull request number it is called for, on the array given as `labelled`.
+ * What GitHub says of each pull request, by number: `{ pull, comments, removals, checks }`, `checks`
+ * being `evaluateChecks`'s result at the pull request's head (none failed or running unless given).
+ * `labelled` lists the pull requests given `review-blocked`.
  */
-function fakeGithub(pulls, { labelled = [] } = {}) {
+function fakeGithub(pulls) {
   const of = (n) => pulls[n] ?? pulls.default
+  const labelled = []
   return {
+    labelled,
     pull: async (repo, n) => of(n).pull,
     comments: async (repo, n) => of(n).comments,
     removals: async (repo, n) => of(n).removals ?? [],
-    checksAt: async (repo, n) => of(n).checks ?? { failed: [], waiting: false },
+    checksAt: async (repo, headSha) => Object.values(pulls).find((p) => p.pull.headSha === headSha)?.checks ?? { failed: [], running: false },
     checkFindings: async (repo, failed) => failed.map((c) => `Failed check: ${c.name}`).join('\n\n'),
     addReviewBlocked: async (repo, n) => { labelled.push(n) },
   }
 }
 const OPEN = (h, headSha = BLOCKED, extra = {}) => ({ state: 'open', draft: false, headRef: h.completion.branch, headSha, labels: [], ...extra })
-const blockedPull = (h, comments, { pull = {}, removals = [] } = {}) => ({ pull: OPEN(h, BLOCKED, pull), comments, removals })
+const blockedPull = (h, comments, { pull = {}, removals = [], checks } = {}) => ({ pull: OPEN(h, BLOCKED, pull), comments, removals, checks })
 
 const PICKED = { ok: true, machine: {}, choice: { name: 'sonnet', tool: 'claude', model: 'sonnet' }, ran: {} }
 const turn = (home, github, { execute, ...over } = {}) => {
@@ -236,6 +237,182 @@ describe('ST-111/AC-1: which pull requests are fixed', () => {
     // The fix is recorded, so the head is not fixed again, and the handoff is coded.
     expect(await viaTurn(fakeGithub({ default: blockedPull(h, block()) }))).toMatchObject({ status: 'completed', handoffId: 'H-2' })
     expect(code).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('ST-114: a fix of failed checks', () => {
+  const h = completed()
+  const FAILED = { failed: [{ name: 'test', kind: 'check-run', conclusion: 'failure', id: 5, isActionsJob: true }], running: false }
+  const passed = () => [comment('pass', BLOCKED)]
+  /** A fix of the pull request of `h` at an earlier head, as the record has it once it ended. */
+  const earlier = (id, cause, extra = {}) => ({
+    id, pr: h.completion.pr, headSha: 'd'.repeat(40), round: 1, ...(cause && { cause }), at: '2026-12-02T11:00:00.000Z',
+    outcome: 'pushed', endedAt: '2026-12-02T12:00:00.000Z', newHeadSha: BLOCKED, reason: null, ...extra,
+  })
+  const blocks = (n, head = 'd'.repeat(40)) => Array.from({ length: n }, (_, i) => comment('block', head, { at: `2026-12-0${i + 1}T10:00:00.000Z` }))
+
+  it.each(['pass', 'pass-with-observations'])('ST-114/AC-2, AC-5: a failed check at a head with the verdict %s admits a fix, recorded with the cause checks', async (verdict) => {
+    const home = homeWith([h])
+    const github = fakeGithub({ default: blockedPull(h, [comment(verdict, BLOCKED)], { checks: FAILED }) })
+    let seen
+    const t = turn(home, github, { execute: async () => { seen = fixesOf(home); return { status: 'pushed', headSha: 'c'.repeat(40) } } })
+    expect(await t()).toMatchObject({ status: 'fix-pushed' })
+    // This fix is itself counted, so it is round 1, and two more may follow it.
+    expect(t.exec.mock.calls[0][0].fix).toMatchObject({ cause: 'checks', round: 1, roundsRemaining: ROUND_BOUND - 1, findings: 'Failed check: test' })
+    expect(seen).toHaveLength(1)
+    expect(seen[0]).toMatchObject({ cause: 'checks', headSha: BLOCKED })
+    expect(seen[0].outcome).toBeUndefined()
+    expect(t.reports.find((r) => r.fixActive).fixActive).toMatchObject({ cause: 'checks' })
+    expect(() => readHandoffs(handoffsPath(home))).not.toThrow()
+    expect(await t()).toMatchObject({ status: 'none' })
+    expect(github.labelled).toEqual([])
+  })
+
+  it.each([
+    ['no check has failed', passed, { failed: [], running: false }],
+    ['a check is still running', passed, { ...FAILED, running: true }],
+    ['the head has no verdict', () => [], FAILED],
+    ['the only verdict is for another head', () => [comment('pass', 'e'.repeat(40))], FAILED],
+    ['the verdict is not from an honoured author', () => [comment('pass', BLOCKED, { assoc: 'NONE' })], FAILED],
+  ])('ST-114/AC-2: no fix is admitted when %s', async (_why, comments, checks) => {
+    const t = turn(homeWith([h]), fakeGithub({ default: blockedPull(h, comments(), { checks }) }))
+    expect(await t()).toMatchObject({ status: 'none' })
+    expect(t.exec).not.toHaveBeenCalled()
+  })
+
+  it('ST-114/AC-2, AC-4, AC-5: a head with a block and a failed check gets one fix, cause both, the verdict\'s findings first', async () => {
+    const home = homeWith([h])
+    const t = turn(home, fakeGithub({ default: blockedPull(h, [comment('block', BLOCKED)], { checks: FAILED }) }))
+    expect(await t()).toMatchObject({ status: 'fix-pushed' })
+    const { fix } = t.exec.mock.calls[0][0]
+    expect(fix).toMatchObject({ cause: 'both', round: 1, roundsRemaining: ROUND_BOUND - 2 })
+    expect(fix.findings.indexOf('Item 1: the greeting is wrong.')).toBeGreaterThanOrEqual(0)
+    expect(fix.findings.indexOf('Failed check: test')).toBeGreaterThan(fix.findings.indexOf('Item 1'))
+    expect(fixesOf(home).map((f) => f.cause)).toEqual(['both'])
+    expect(await t()).toMatchObject({ status: 'none' })
+  })
+
+  it('ST-114/AC-2: a blocked head does not wait for a check that is still running', async () => {
+    const t = turn(homeWith([h]), fakeGithub({ default: blockedPull(h, [comment('block', BLOCKED)], { checks: { failed: [], running: true } }) }))
+    expect(await t()).toMatchObject({ status: 'fix-pushed' })
+    expect(t.exec.mock.calls[0][0].fix.cause).toBe('review')
+  })
+
+  it('ST-114/AC-3: with two blocks and one checks fix recorded, no fix is admitted and review-blocked is added; after its removal one is admitted', async () => {
+    const handoff = completed(1, { fixes: [earlier('fix-1', 'checks')] })
+    const comments = [...blocks(ROUND_BOUND - 1), comment('pass', BLOCKED, { at: '2026-12-05T10:00:00.000Z' })]
+    const home = homeWith([handoff])
+    const github = fakeGithub({ default: blockedPull(h, comments, { checks: FAILED }) })
+    const t = turn(home, github)
+    expect(await t()).toMatchObject({ status: 'none' })
+    expect(t.exec).not.toHaveBeenCalled()
+    expect(github.labelled).toEqual([11])
+    const [listed] = t.reports.find((r) => r.fixesAtBound).fixesAtBound
+    expect(listed).toMatchObject({ handoffId: 'H-1', number: 11, headSha: BLOCKED })
+    expect(listed.reason).toContain('2 blocking verdicts and 1 fixes of failed checks alone')
+    expect(listed.reason).toContain('only removing review-blocked starts the count again')
+    // Labelled, it is listed and not labelled again.
+    const again = fakeGithub({ default: blockedPull(h, comments, { checks: FAILED, pull: { labels: ['review-blocked'] } }) })
+    expect(await turn(home, again)()).toMatchObject({ status: 'none' })
+    expect(again.labelled).toEqual([])
+    const removed = fakeGithub({ default: blockedPull(h, comments, { checks: FAILED, removals: [{ createdAt: '2026-12-06T10:00:00.000Z' }] }) })
+    const after = turn(home, removed)
+    expect(await after()).toMatchObject({ status: 'fix-pushed' })
+    expect(after.exec.mock.calls[0][0].fix).toMatchObject({ round: 1, roundsRemaining: ROUND_BOUND - 1 })
+    expect(removed.labelled).toEqual([])
+  })
+
+  it('ST-114/AC-3: failed checks alone reach the bound: three are fixed, the last told none remain, and the next head gets the label', async () => {
+    const home = homeWith([h])
+    const heads = [BLOCKED, '1'.repeat(40), '2'.repeat(40), '3'.repeat(40)]
+    const told = []
+    for (const [i, head] of heads.entries()) {
+      const github = fakeGithub({ default: { pull: OPEN(h, head), comments: [comment('pass', head)], checks: FAILED } })
+      const t = turn(home, github, { execute: async ({ fix }) => { told.push([fix.round, fix.roundsRemaining]); return { status: 'pushed', headSha: heads[i + 1] } } })
+      expect((await t()).status).toBe(i < ROUND_BOUND ? 'fix-pushed' : 'none')
+      expect(github.labelled).toEqual(i < ROUND_BOUND ? [] : [11])
+    }
+    expect(told).toEqual([[1, 2], [2, 1], [3, 0]])
+  })
+
+  it('ST-114/AC-3: only fixes with the cause checks are counted, of this pull request, and an entry with no cause is a review\'s', async () => {
+    const other = { number: 99, url: `https://github.com/${REPO}/pull/99` }
+    const handoff = completed(1, { fixes: [earlier('fix-1', undefined), earlier('fix-2', 'review'), earlier('fix-3', 'both'), earlier('fix-4', 'checks', { pr: other }), earlier('fix-5', 'checks')] })
+    const { candidates } = await selectFix({ homedir: homeWith([handoff]), github: fakeGithub({ default: blockedPull(h, passed(), { checks: FAILED }) }) })
+    expect(candidates.map(({ round, roundsRemaining, cause }) => ({ round, roundsRemaining, cause }))).toEqual([{ round: 2, roundsRemaining: ROUND_BOUND - 2, cause: 'checks' }])
+  })
+
+  it('ST-114/AC-3: at the bound, a head that needs no fix is neither labelled nor listed, and one that has had its fix is listed and not labelled', async () => {
+    const spent = (extra) => completed(1, { fixes: ['fix-1', 'fix-2'].map((id) => earlier(id, 'checks')).concat(earlier('fix-3', 'checks', extra)) })
+    const green = fakeGithub({ default: blockedPull(h, passed()) })
+    expect(await selectFix({ homedir: homeWith([spent({})]), github: green })).toEqual({ candidates: [], atBound: [], problems: [] })
+    expect(green.labelled).toEqual([])
+    const fixed = fakeGithub({ default: blockedPull(h, passed(), { checks: FAILED }) })
+    const { candidates, atBound } = await selectFix({ homedir: homeWith([spent({ headSha: BLOCKED, outcome: 'no-change', newHeadSha: null, reason: 'the coder committed nothing' })]), github: fixed })
+    expect(candidates).toEqual([])
+    expect(atBound).toHaveLength(1)
+    expect(atBound[0].reason).toContain('this head has had its fix')
+    expect(fixed.labelled).toEqual([])
+  })
+
+  it('ST-114/AC-3: a label that cannot be added is reported as a problem, and the pull request is still listed at the bound', async () => {
+    const github = fakeGithub({ default: blockedPull(h, blocks(ROUND_BOUND, BLOCKED)) })
+    github.addReviewBlocked = async () => { throw new Error('GitHub answered 403') }
+    const { atBound, problems } = await selectFix({ homedir: homeWith([h]), github })
+    expect(atBound).toHaveLength(1)
+    expect(problems).toEqual([{ repo: REPO, handoffId: 'H-1', number: 11, reason: 'GitHub answered 403' }])
+  })
+
+  it('ST-114/AC-1: landWhen is read from the settings of the owned checkout once it is at main, once for a project in a selection', async () => {
+    const home = homeWith([])
+    const owned = ownedCheckoutPath(home, REPO)
+    const updated = []
+    const updateCheckout = async (dir) => {
+      updated.push(dir)
+      mkdirSync(dir, { recursive: true })
+      writeFileSync(path.join(dir, 'steward.config.json'), JSON.stringify(fixtureSettings({ repo: REPO, landWhen: ['test'] })))
+    }
+    const createChecksContext = ({ repo }) => ({ repo, async send({ url }) {
+      return url.includes('/check-runs') ? { total_count: 2, check_runs: ['test', 'lint'].map((name, id) => ({ id: id + 1, name, status: 'completed', conclusion: 'failure', app: { slug: 'github-actions' } })) } : { total_count: 0, statuses: [] }
+    } })
+    const reader = githubReader({ homedir: home, createChecksContext, updateCheckout })
+    expect((await reader.checksAt(REPO, BLOCKED)).failed.map((c) => c.name)).toEqual(['test'])
+    await reader.checksAt(REPO, BLOCKED)
+    expect(updated).toEqual([owned])
+    const broken = githubReader({ homedir: home, createChecksContext, updateCheckout: async () => { throw new Error('no network') } })
+    await expect(broken.checksAt(REPO, BLOCKED)).rejects.toThrow('could not be read from the settings on main: no network')
+  })
+
+  it('ST-114/AC-5: status, list and show give the cause, and an entry with none reads as review', async () => {
+    const stopped = (id, cause) => earlier(id, cause, { outcome: 'stopped', newHeadSha: null, reason: 'it stopped' })
+    const head = 'd'.repeat(40)
+    for (const [cause, said, json] of [[undefined, 'blocked', 'review'], ['review', 'blocked', 'review'], ['checks', 'checks failed', 'checks'], ['both', 'blocked and checks failed', 'both']]) {
+      const home = homeWith([completed(1, { fixes: [stopped('fix-1', cause)] })])
+      const lines = []
+      const io = { homedir: home, out: (l) => lines.push(l), err: () => {}, now, env: {} }
+      await handoffMain(['show', 'H-1'], io)
+      await handoffMain(['list'], io)
+      await coordinatorMain(['status'], io)
+      const text = lines.join('\n')
+      expect(text.split(`fix: round 1 of pull request #11, ${said} at head ${head}: stopped`)).toHaveLength(3)
+      expect(text).toContain(`Fix stopped: ${REPO} pull request #11 of H-1, round 1, ${said} at head ${head}`)
+      lines.length = 0
+      await coordinatorMain(['status', '--json'], io)
+      expect(JSON.parse(lines.join('\n')).fixAttention[0].cause).toBe(json)
+    }
+    const running = homeWith([h])
+    const coordinator = runCoordinator({ homedir: running, pollMs: 10 })
+    coordinator.report({ fixActive: { repo: REPO, handoffId: 'H-1', pr: h.completion.pr, round: 1, roundsRemaining: 2, cause: 'checks', headSha: BLOCKED, admissionId: 'fix-1', admittedAt: '2026-12-02T11:00:00.000Z' } })
+    const lines = []
+    await coordinatorMain(['status'], { homedir: running, env: {}, out: (l) => lines.push(l), err: () => {} })
+    expect(lines.join('\n')).toContain(`round 1 (2 after it), checks failed at head ${BLOCKED}`)
+    writeFileSync(stopRequestPath(running), 'stop\n')
+    await coordinator.done
+  })
+
+  it('ST-114/AC-5: a record with a cause that is not one is refused', () => {
+    const home = homeWith([completed(1, { fixes: [earlier('fix-1', 'weather')] })])
+    expect(() => readHandoffs(handoffsPath(home))).toThrow(/a cause \(review, checks, both\)/)
   })
 })
 
@@ -543,6 +720,20 @@ describe('ST-111/AC-3: the fix run', () => {
     expect(prompt).toContain('Item 1: the greeting is misspelled.')
     expect(prompt).toContain(w.handoff.text.trim())
     expect(prompt).not.toContain('story file')
+  })
+
+  it.each([
+    ['checks', 'CI failed on your branch.'],
+    ['both', 'The review findings to address are below.'],
+    ['review', 'The review findings to address are below.'],
+  ])('ST-114/AC-4: the coder of a fix with the cause %s is told so, with its findings', async (cause, said) => {
+    const w = world()
+    const { result, fake } = await run(w, commitFix, {
+      fix: { id: 'fix-1', pr: w.handoff.completion.pr, branch: w.branch, headSha: w.blocked, round: 1, roundsRemaining: 2, cause, findings: 'Failed check: test' },
+    })
+    expect(result.status).toBe('pushed')
+    expect(fake.calls[0].prompt).toContain(said)
+    expect(fake.calls[0].prompt).toContain('Failed check: test')
   })
 
   it('ST-111/AC-3: a branch moved on origin since the block pushes nothing and ends stopped, with no session run', async () => {

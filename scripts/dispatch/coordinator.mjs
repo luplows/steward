@@ -80,7 +80,7 @@ import { fileURLToPath } from 'node:url'
 import { scheduleReviews } from './coordinator-scheduler.mjs'
 import { codeNextFix, interruptFixes } from './handoff-fix.mjs'
 import { codeNextHandoff, interruptAdmissions } from './handoff-coding.mjs'
-import { codingReport, codingState, describeSource, evidencePath, fixReports, handoffsPath, keptWhere, readEvidence, readHandoffs, reportLines } from './handoff.mjs'
+import { causeText, codingReport, codingState, describeSource, evidencePath, fixReports, handoffsPath, keptWhere, readEvidence, readHandoffs, reportLines } from './handoff.mjs'
 import { classifyResult, interruptRunning, readReviews, reviewsPath } from './review-admission.mjs'
 import { FULL_HEAD_SHA } from './review-eligibility.mjs'
 import { REPO_RE } from './settings.mjs'
@@ -422,7 +422,7 @@ function statusLines({ intervalMinutes, landingScanIntervalMinutes, nextScanAt, 
   if (active) lines.push(`Reviewing: ${pull(active)}.`)
   if (landingActive) lines.push(`Landing: ${pull(landingActive)}.`)
   if (codingActive) lines.push(`Coding: ${codingActive.handoffId} of ${codingActive.repo}, on branch ${codingActive.branch}, since ${codingActive.admittedAt}. No scan runs until it ends.`)
-  if (fixActive) lines.push(`Fixing: ${fixActive.repo} pull request #${fixActive.pr.number} of ${fixActive.handoffId}, round ${fixActive.round} (${fixActive.roundsRemaining} after it), blocked at head ${fixActive.headSha}, since ${fixActive.admittedAt}. No scan runs until it ends. [cause: ${fixActive.cause ?? 'review'}]`)
+  if (fixActive) lines.push(`Fixing: ${fixActive.repo} pull request #${fixActive.pr.number} of ${fixActive.handoffId}, round ${fixActive.round} (${fixActive.roundsRemaining} after it), ${causeText(fixActive)}, since ${fixActive.admittedAt}. No scan runs until it ends.`)
   if (landingCandidates?.length > 0) {
     lines.push('Landing candidates found by the latest landing scan:')
     for (const candidate of landingCandidates) lines.push(`  ${pull(candidate)}`)
@@ -452,7 +452,7 @@ function statusLines({ intervalMinutes, landingScanIntervalMinutes, nextScanAt, 
     lines.push(`  Known of it: ${[`outcome ${known.outcome}`, known.branch && `branch ${known.branch}`, known.headSha && `head ${known.headSha}`, known.pr && `pull request #${known.pr.number} ${known.pr.url}`, kept && `work kept at ${kept}`].filter(Boolean).join(', ')}.`)
   }
   for (const r of fixAttention ?? []) {
-    lines.push(`Fix ${r.outcome}: ${r.repo} pull request #${r.pr.number} of ${r.handoffId}, round ${r.round}, blocked at head ${r.headSha}, at ${r.endedAt}${r.reason === null ? '' : `: ${r.reason}`}. That head is not fixed again; a new head the crew pushes is fixed if its review blocks, or one of its checks fails, while the count stays under the bound. [cause: ${r.cause}]`)
+    lines.push(`Fix ${r.outcome}: ${r.repo} pull request #${r.pr.number} of ${r.handoffId}, round ${r.round}, ${causeText(r)}, at ${r.endedAt}${r.reason === null ? '' : `: ${r.reason}`}. That head is not fixed again; a new head the crew pushes is fixed if its review blocks or its checks fail, while the count stays under the bound.`)
   }
   for (const r of fixesAtBound ?? []) {
     lines.push(`Not fixed again: ${r.repo} pull request #${r.number} of ${r.handoffId}, head ${r.headSha}: ${r.reason}.`)
@@ -586,8 +586,9 @@ async function stop({ homedir, pollMs, waitMs, out, err }) {
 }
 
 /**
- * The coordinator's one coding turn (ST-111): the fix of a handoff's blocked pull request when one
- * is to be fixed, which is admitted ahead of a pending handoff, and otherwise the next handoff.
+ * The coordinator's one coding turn (ST-111): the fix of a handoff's pull request, blocked or with
+ * failed checks, when one is to be fixed, which is admitted ahead of a pending handoff, and
+ * otherwise the next handoff.
  */
 export const codingTurn = (homedir, { fix = codeNextFix, code = codeNextHandoff } = {}) => async (args) => {
   const fixed = await fix({ homedir, ...args })

@@ -1,9 +1,8 @@
-#!/usr/bin/env node
 /**
  * Reading and excerpting one GitHub Actions job's log, shared by `ci.mjs` (steward's own story
  * loop) and `handoff-checks.mjs` (ST-114, a fix of a handoff's pull request whose checks failed),
- * so that the two cannot excerpt a log differently. Neither imports the other for this: `ci.mjs`'s
- * header says the handoff coder's path does not import it, and a test checks that.
+ * so that the two cannot excerpt a log differently. `ci.mjs` belongs to that loop alone, so what
+ * both need is here.
  */
 
 const API = 'https://api.github.com'

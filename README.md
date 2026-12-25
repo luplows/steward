@@ -816,41 +816,65 @@ the handoff's record, with the admission cleared, in one write:
 [`scripts/dispatch/handoff-fix.mjs`](scripts/dispatch/handoff-fix.mjs), and only when there is none
 codes the next handoff, so a fix is admitted ahead of a pending handoff and still one coding session
 runs at a time. A fix is a coder fixing the branch of a pull request a handoff produced after a
-review blocked it, so that the findings are acted on without the crew restarting the work. The
-coordinator starts one only for the pull request of a `completed` handoff (its `completion`) that
-is open, not a draft and not labelled `review-blocked`, whose latest honoured verdict at its
-current head is a `block`, whose honoured blocks since the label's latest removal number fewer than
-the gate's bound (`ROUND_BOUND` in `scripts/land/apply-review-blocked.mjs`, 3), and whose head has
-no fix recorded. A pull request no handoff produced is never fixed. The handoff's approval is what
-authorizes it, so no new approval is asked for, and it takes the one coding admission under the
-same usage limits as a handoff's coder; among fixes, the pull request blocked longest ago comes
-first. The count is read from GitHub each time, so it survives a restart. A fix works in a fresh
-worktree of the owned checkout at the head that was blocked, on the pull request's existing branch,
-and starts the handoff coder on the approved text with a retry section giving the round, the rounds
-remaining after it (none for the last fix) and the verdict's findings. Steward pushes what it
-committed as a fast-forward of the blocked head, never forced, and replaces the pull request's body
-with one built as the first was, so its `Unit:` line, closing reference and provenance are
-steward's; the title, the draft state and the labels do not change. The new head is reviewed as
-any head is. If the branch has moved on `origin`, or been deleted, since the block, nothing is pushed: it is read again just before the push. A change after that read is not caught: a deleted branch is made again, and a branch moved to a commit the push extends is pushed onto. In one locked
-write, before anything starts, the handoff's record gains the fix (`fixes`: its ID, the pull
-request, the blocked head, the round and the time), and when the run ends the same entry gains
-`pushed` with the new head, `no-change` (the coder committed nothing) or `stopped` with the reason.
-A head with any recorded fix is not fixed again, whatever its outcome. The usage limits are read
-before the entry is written: a fix over them, or whose usage cannot be read, is not admitted and
-records nothing, and a later turn admits it. Once the entry is written, any other refusal ends it
-`stopped`. A local branch of the pull request's name that an earlier fix left, holding work it
-could not push, is renamed `steward-kept/<branch>/<fix id>` before the next fix, keeping that work.
-A `start` that finds a fix with no ending marks it `interrupted` and runs nothing.
-`status` shows a fix under way (the project, pull request and round), lists each pull request whose
-latest fix ended `no-change`, `stopped` or `interrupted`, and each open pull request at the bound
-(the bound's count, or `review-blocked` on it), saying what happened, and each pull request that
-could not be read on the last scan; `steward handoff list` and
-`show` give each fix of a handoff with its outcome. Dismissing the handoff hides these entries from
-`status`, as it hides the handoff, and changes nothing the coordinator does. A member of the crew
-who pushes to the branch, removes `review-blocked` or closes the pull request needs no other
-command: a new head blocked again is a new head, which is fixed if the count allows, and a removal
-of the label restarts the count. Pushing a new head does not restart the count.
-Failed checks are not fixed.
+review blocked it or its checks failed, so that the findings are acted on without the crew
+restarting the work. The coordinator starts one only for the pull request of a `completed` handoff
+(its `completion`) that is open, not a draft and not labelled `review-blocked`, that has an honoured
+verdict at its current head, and whose head has no fix recorded. Either the latest such verdict is a
+`block`, or a check has failed at the head and none of the checks considered is still running. A
+pull request no handoff produced is never fixed.
+
+The checks considered are those `landWhen` names in the settings on the project's `main`, or every
+check under `"all-checks"`, without `review/agent`. One has failed when its latest check run
+completed with the conclusion `failure`, or its commit status is `failure`. No other ending counts,
+such as `cancelled` or `timed_out`, and a named check the head does not have is not waited for. A
+failure in the project's setup or infrastructure, or of a flaky test, is not told apart from one the
+change caused: each is fixed once for a head, and the bound stops it. One fix answers both a `block`
+and the checks that have failed at the same head.
+
+Both kinds of fix share the gate's bound (`ROUND_BOUND` in `scripts/land/apply-review-blocked.mjs`,
+3). What is counted is the honoured blocks and the fixes made for failed checks alone, since
+`review-blocked` was last removed, and a fix is started only while they number fewer than the bound.
+When they have reached it and a head still needs a fix, the coordinator adds `review-blocked`
+itself, as the gate does at three blocks, so that removing the label is the one way to start the
+count again. The blocks are read from GitHub each time and the fixes from the handoff's record, so
+the count survives a restart.
+
+The handoff's approval is what authorizes a fix, so no new approval is asked for, and it takes the
+one coding admission under the same usage limits as a handoff's coder; among fixes, the pull request
+whose verdict is oldest comes first. A fix works in a fresh worktree of the owned checkout at the
+head to be fixed, on the pull request's existing branch, and starts the handoff coder on the
+approved text with a retry section giving the round, the rounds remaining after it (none for the
+last fix) and the findings: the verdict's, when it is a `block`, and then each failed check with its
+conclusion or state and, for a GitHub Actions job, the end of its log. Steward pushes what it
+committed as a fast-forward of that head, never forced, and replaces the pull request's body with
+one built as the first was, so its `Unit:` line, closing reference and provenance are steward's; the
+fix does not change the title, the draft state or the labels. The new head is reviewed as any head
+is. If the branch has moved on `origin`, or been deleted, since it was selected, nothing is pushed:
+it is read again just before the push. A change after that read is not caught: a deleted branch is
+made again, and a branch moved to a commit the push extends is pushed onto.
+
+In one locked write, before anything starts, the handoff's record gains the fix (`fixes`: its ID,
+the pull request, the head, the round, the time and the `cause`, which is `review`, `checks` or
+`both`), and when the run ends the same entry gains `pushed` with the new head, `no-change` (the
+coder committed nothing) or `stopped` with the reason. An entry written before there was a `cause`
+reads as `review`. A head with any recorded fix is not fixed again, whatever its outcome. The usage
+limits are read before the entry is written: a fix over them, or whose usage cannot be read, is not
+admitted and records nothing, and a later turn admits it. Once the entry is written, any other
+refusal ends it `stopped`. A local branch of the pull request's name that an earlier fix left,
+holding work it could not push, is renamed `steward-kept/<branch>/<fix id>` before the next fix,
+keeping that work. A `start` that finds a fix with no ending marks it `interrupted` and runs
+nothing.
+
+`status` shows a fix under way (the project, pull request, round and cause), lists each pull request
+whose latest fix ended `no-change`, `stopped` or `interrupted`, and each open pull request at the
+bound (the bound's count, or `review-blocked` on it), saying what happened, and each pull request
+that could not be read on the last scan; `steward handoff list` and `show` give each fix of a
+handoff with its cause and outcome. In text the cause is said as `blocked`, `checks failed` or
+`blocked and checks failed` at the head. Dismissing the handoff hides these entries from `status`,
+as it hides the handoff, and changes nothing the coordinator does. A member of the crew who pushes
+to the branch, removes `review-blocked` or closes the pull request needs no other command: a new
+head that is blocked, or whose checks fail, is fixed if the count allows, and a removal of the label
+restarts the count. Pushing a new head does not restart the count.
 
 A coordinator that ends during coding leaves its handoff `admitted`. The next `start`, with the
 reviews' interruption below, moves each `admitted` handoff to `interrupted`, with the branch the

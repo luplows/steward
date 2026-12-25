@@ -1,52 +1,96 @@
-#!/usr/bin/env node
 /**
- * Which of a head's checks have failed (ST-114), for a fix of a handoff's pull request alongside
- * `scripts/dispatch/handoff-fix.mjs`'s fix of a review's `block`. A check counts as failed only
- * when the project's `landWhen` names it (any check, under `"all-checks"`, as `checks-green.mjs`
- * reads it for landing) and it is a check run `completed` with `conclusion` exactly `failure`, or a
- * commit status whose `state` is exactly `failure`; `review/agent` never counts. Any other
- * conclusion or state (`cancelled`, `timed_out`, `action_required`, `startup_failure`, `stale`,
- * `error`, or still running) does not count, and is reported only as still running, which is what
- * keeps a head from being fixed for its checks before they are all finished (ST-114's AC-2).
+ * Which checks have failed at the head of a handoff's pull request (ST-114), and what the coder that
+ * fixes them is told (`handoff-fix.mjs`).
  *
- * `composeCheckFindings` names each failed check with its conclusion or state and, for a check run
- * that is a GitHub Actions job, the end of its log (`CI_LOG_EXCERPT_MAX_CHARS`, shared with
- * `ci.mjs` through `job-log.mjs` rather than imported from it: `ci.mjs`'s header says the handoff
- * coder's path does not import it, and a test checks that).
+ * A check has failed when the project's `landWhen` names it (any check, under `"all-checks"`) and
+ * the latest of that name is a check run `completed` with the conclusion `failure`, or a commit
+ * status whose state is `failure`. No other conclusion or state counts (`cancelled`, `timed_out`,
+ * `action_required`, `startup_failure`, `stale`, `error`), and `review/agent` never does, as
+ * `checks-green.mjs` leaves it out for landing. Setup, infrastructure and flaky failures are not
+ * told apart from failures in the change.
+ *
+ * It reads GitHub through its own context, which admits three GET requests and nothing else, as
+ * `ci.mjs` and `land.mjs` have theirs: `github.mjs` does not reach checks, statuses or Actions.
  */
 import { LAND_WHEN_ALL, REVIEW_CONTEXT, assertLandWhen, latestByName } from '../land/checks-green.mjs'
-import { getCheckRuns, getCommitStatus, getFileContents, getJobLog } from './github.mjs'
-import { CI_LOG_EXCERPT_MAX_CHARS, excerptLog } from './job-log.mjs'
+import { ghAuthToken } from './github.mjs'
+import { CI_LOG_EXCERPT_MAX_CHARS, buildGetJobLog, excerptLog } from './job-log.mjs'
 
-const SETTINGS_PATH = 'steward.config.json'
+function commitPath(repo, sha) {
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo ?? '')) throw new Error(`repo must be "owner/name", got: ${repo}`)
+  if (!/^[0-9a-f]{40}$/.test(sha ?? '')) throw new Error(`head SHA must be the full 40-character lowercase hex SHA, got: ${sha}`)
+  return `https://api.github.com/repos/${repo}/commits/${sha}`
+}
 
-/**
- * The project's `landWhen` as `main`'s `steward.config.json` has it, read through GitHub the way
- * landing reads it (ST-114's AC-1): `getFileContents` at `ref=main`. Throws, naming the file, when
- * it cannot be read, is not valid JSON, or its `landWhen` is not what `assertLandWhen` accepts.
- */
-export async function readLandWhen(ctx, repo) {
-  let text
-  try {
-    text = await getFileContents(ctx, SETTINGS_PATH, 'main')
-  } catch (error) {
-    throw new Error(`${SETTINGS_PATH} on ${repo}'s main cannot be read: ${error.message}`)
+/** Request for a head's check runs, one page of up to 100: `parseCheckRuns` refuses a head with more. */
+export function buildGetCheckRuns(repo, sha) {
+  return { method: 'GET', url: `${commitPath(repo, sha)}/check-runs?per_page=100` }
+}
+
+/** Request for a head's commit statuses, one page of up to 100: `parseCommitStatuses` refuses a head with more. */
+export function buildGetCommitStatus(repo, sha) {
+  return { method: 'GET', url: `${commitPath(repo, sha)}/status?per_page=100` }
+}
+
+// The paths, after the repository, of the three requests: the two above and `buildGetJobLog`'s.
+const ALLOWED = [/^\/commits\/[0-9a-f]{40}\/check-runs\?per_page=100$/, /^\/commits\/[0-9a-f]{40}\/status\?per_page=100$/, /^\/actions\/jobs\/[1-9][0-9]*\/logs$/]
+
+/** Throws unless `request` is one of the three reads, of `repo`. `send` calls it before any network call. */
+export function assertAllowedChecksRequest(repo, request) {
+  const prefix = `https://api.github.com/repos/${repo}`
+  const url = typeof request?.url === 'string' ? request.url : ''
+  const rest = url.startsWith(`${prefix}/`) ? url.slice(prefix.length) : null
+  if (rest === null || request.method !== 'GET' || request.body !== undefined || !ALLOWED.some((re) => re.test(rest))) {
+    throw new Error(`refusing a request outside the reads this module performs: ${request?.method} ${url}`)
   }
-  let data
-  try {
-    data = JSON.parse(text)
-  } catch (error) {
-    throw new Error(`${SETTINGS_PATH} on ${repo}'s main is not valid JSON: ${error.message}`)
+}
+
+/** The context the reads run in. `fetch` and `getToken` are injectable; the token is read once, on first use. */
+export function createChecksContext({ repo, fetch = globalThis.fetch, getToken = ghAuthToken }) {
+  let token
+  return {
+    repo,
+    async send(request) {
+      assertAllowedChecksRequest(repo, request)
+      token ??= await getToken()
+      const response = await fetch(request.url, {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' },
+      })
+      if (!response.ok) throw new Error(`GET ${request.url} failed: ${response.status} ${await response.text()}`)
+      // A job's log is plain text, not JSON.
+      return request.url.endsWith('/logs') ? response.text() : response.json()
+    },
   }
-  assertLandWhen(data?.landWhen)
-  return data.landWhen
+}
+
+/** Throws when a response lists fewer than it counts, as the rest could hold a failure; landing refuses such a head too. */
+function requireWhole(json, items, what) {
+  if (json.total_count > items.length) throw new Error(`the head has ${json.total_count} ${what} and only ${items.length} were returned`)
+  return items
 }
 
 /**
- * The checks at a head that `landWhen` names, evaluated per the module header. Resolves `{ failed,
- * waiting }`: `failed`, each `{ name, kind: 'check-run' | 'status', conclusion, state, id,
- * isActionsJob }` (only the fields `kind` gives), oldest-named first; `waiting`, whether a named
- * check is not yet finished.
+ * A head's check runs reduced to `id`, `name`, `status`, `conclusion`, and `isActionsJob`, whether
+ * GitHub Actions made the run: such a run's `id` is its job's, by which the job's log is read.
+ */
+export function parseCheckRuns(json) {
+  return requireWhole(json, json.check_runs ?? [], 'check runs').map(({ id, name, status, conclusion, app }) => ({
+    id, name, status, conclusion, isActionsJob: app?.slug === 'github-actions',
+  }))
+}
+
+/** A head's commit statuses reduced to `id`, `context` and `state`. */
+export function parseCommitStatuses(json) {
+  return requireWhole(json, json.statuses ?? [], 'statuses').map(({ id, context, state }) => ({ id, context, state }))
+}
+
+/**
+ * The checks `landWhen` names among a head's `checkRuns` and `statuses` (`parseCheckRuns`'s and
+ * `parseCommitStatuses`'s). Returns `{ failed, running }`: `failed`, each `{ name, kind: 'check-run',
+ * conclusion, id, isActionsJob }` or `{ name, kind: 'status', state }`; and `running`, whether one
+ * of them has not finished. A named check the head does not have is neither: nothing of it runs, and
+ * waiting for one that never comes would leave the failed ones unfixed.
  */
 export function evaluateChecks({ checkRuns, statuses, landWhen }) {
   assertLandWhen(landWhen)
@@ -57,30 +101,31 @@ export function evaluateChecks({ checkRuns, statuses, landWhen }) {
   const required = (landWhen === LAND_WHEN_ALL ? [...names] : landWhen).filter((n) => n !== REVIEW_CONTEXT)
 
   const failed = []
-  let waiting = false
+  let running = false
   for (const name of required) {
     const run = runByName.get(name)
     const status = statusByName.get(name)
-    if (run && run.status !== 'completed') waiting = true
-    if (status && status.state === 'pending') waiting = true
+    if (run && run.status !== 'completed') running = true
+    if (status && status.state === 'pending') running = true
     if (run && run.status === 'completed' && run.conclusion === 'failure') {
       failed.push({ name, kind: 'check-run', conclusion: run.conclusion, id: run.id, isActionsJob: run.isActionsJob })
     }
-    if (status && status.state === 'failure') failed.push({ name, kind: 'status', state: status.state, id: status.id })
+    if (status && status.state === 'failure') failed.push({ name, kind: 'status', state: status.state })
   }
-  return { failed, waiting }
+  return { failed, running }
 }
 
-/** `evaluateChecks` read live from GitHub, for `headSha`. */
+/** `evaluateChecks` of `headSha`'s checks, read from GitHub. */
 export async function readFailedChecks(ctx, headSha, landWhen) {
-  const [checkRuns, statuses] = [await getCheckRuns(ctx, headSha), await getCommitStatus(ctx, headSha)]
+  const checkRuns = parseCheckRuns(await ctx.send(buildGetCheckRuns(ctx.repo, headSha)))
+  const statuses = parseCommitStatuses(await ctx.send(buildGetCommitStatus(ctx.repo, headSha)))
   return evaluateChecks({ checkRuns, statuses, landWhen })
 }
 
 /**
- * Findings text naming each of `failed` (`evaluateChecks`'s), with its conclusion or state, and,
- * for a check run that is a GitHub Actions job, the end of its log. A log that cannot be read says
- * so instead of failing the whole composition.
+ * What the coder is told of `failed` (`evaluateChecks`'s): each check with its conclusion or state
+ * and, for a check run that is a GitHub Actions job, the end of its log, cut as `ci.mjs` cuts one. A
+ * log that cannot be read is said to be so, and the check is still named.
  */
 export async function composeCheckFindings(ctx, failed) {
   const lines = []
@@ -90,7 +135,7 @@ export async function composeCheckFindings(ctx, failed) {
       if (check.isActionsJob) {
         let excerpt
         try {
-          excerpt = excerptLog(await getJobLog(ctx, check.id))
+          excerpt = excerptLog(await ctx.send(buildGetJobLog(ctx.repo, check.id)))
         } catch (error) {
           excerpt = `(the job's log could not be read: ${error.message})`
         }
