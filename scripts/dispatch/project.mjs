@@ -35,6 +35,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { CHECKOUT_MAIN, FETCH_MAIN, repoFromRemoteUrl } from './checkout-main.mjs'
+import { withCheckoutLock } from './checkout-lock.mjs'
 import { git, gitRoot } from './init.mjs'
 import { readRules } from './rules.mjs'
 import { readSettings, REPO_RE } from './settings.mjs'
@@ -123,17 +124,20 @@ export function readProjectsSync(file) {
 /**
  * Brings the owned checkout `owned` to origin's main, as `activate` does for one already cloned,
  * without blocking the coordinator while Git runs. Throws what Git said, and throws when `owned` is
- * no checkout, which only `activate` clones.
+ * no checkout, which only `activate` clones. ST-85/AC-3: its two Git commands run under the same
+ * lock, keyed by `owned`, as every other coordinator command on that checkout.
  */
 export async function updateOwnedCheckout(owned) {
   if (!isCheckout(owned)) throw new Error(`${owned} is not a checkout; activating the project again clones it`)
-  for (const args of [FETCH_MAIN, CHECKOUT_MAIN]) {
-    try {
-      await execFileAsync('git', args, { cwd: owned, encoding: 'utf8', windowsHide: true })
-    } catch (error) {
-      throw new Error(String(error.stderr ?? '').trim() || String(error.stdout ?? '').trim() || error.message)
+  await withCheckoutLock(owned, async () => {
+    for (const args of [FETCH_MAIN, CHECKOUT_MAIN]) {
+      try {
+        await execFileAsync('git', args, { cwd: owned, encoding: 'utf8', windowsHide: true })
+      } catch (error) {
+        throw new Error(String(error.stderr ?? '').trim() || String(error.stdout ?? '').trim() || error.message)
+      }
     }
-  }
+  })
 }
 
 /** What is wrong with the installation in `owned`, for `repo`: an empty list when nothing is. */
