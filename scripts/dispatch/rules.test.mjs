@@ -6,10 +6,6 @@ import path from 'node:path'
 import { readFileSync } from 'node:fs'
 import { parseRules, readRules, validateRules } from './rules.mjs'
 
-// The readRules tests build git repositories before each test; a slow machine
-// needs more than Vitest's default 10 s (hook) and 5 s (test). ST-28/AC-4.
-const GIT_TIMEOUT = 30_000
-
 const SEVERAL = `Preamble line.
 
 ## Reading the PR body
@@ -218,7 +214,7 @@ describe('validateRules', () => {
   })
 })
 
-describe('readRules', { timeout: GIT_TIMEOUT }, () => {
+describe('readRules', () => {
   let tmp
   let repoDir
   const git = (cwd, ...args) =>
@@ -249,11 +245,11 @@ describe('readRules', { timeout: GIT_TIMEOUT }, () => {
     git(tmp, 'clone', '-q', origin, repoDir)
     git(repoDir, 'fetch', '-q', 'origin', 'feature')
     git(repoDir, 'checkout', '-q', 'feature')
-  }, GIT_TIMEOUT)
+  })
 
   afterEach(async () => {
     await rm(tmp, { recursive: true, force: true })
-  }, GIT_TIMEOUT)
+  })
 
   it('ST-20/AC-3 reports a file present at a branch head but not on main as missing', async () => {
     expect(await readRules({ repoDir, base: 'feature', rulesFile: 'RULES.md' })).toMatchObject({
