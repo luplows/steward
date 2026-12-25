@@ -3076,7 +3076,7 @@ shortened where it is long, so that it can be found there with its date.
   changing the example alone, which leaves steward's own reviews reading it the old way; and leaving
   the wording for projects to change in their own copies, since a project's first review meets it
   before the project has any reason to.
-- **Planned (ST-71)** **The two Verification template comments agree with the checklist**
+- **The two Verification template comments agree with the checklist**
   (crew, 2026-11-04, after the v0.1.0 scratch walkthrough). Both the example PR template and
   Steward's own PR template give the same instructions to report commands and actual results,
   numerical results only for measurements, an explanation when no project check applies, and
