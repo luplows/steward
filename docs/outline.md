@@ -143,8 +143,8 @@ opt-in and separately authorized by each project's `main` settings; activation a
 landing permission. Landing discovery shares the review scan cadence by default; an optional
 per-OS-user landing interval can separate them (ST-83, ST-84). In 0.2, intervals indicate when
 scans are due, not guaranteed execution while previously admitted work is active. Repeated
-bounded landing attempts are acceptable; the runway remains the final gate. General
-scan/execution concurrency is deferred to 0.5.
+bounded landing attempts are acceptable; the runway remains the final gate. Running
+coding beside scans is left to 0.5.
 
 A bounded `steward upgrade --to v0.2.0` command proposes a draft pull request for a supported
 v0.1.0 installation, preserving client configuration and authorization and refusing modified
@@ -194,7 +194,7 @@ entries from the coordinator's status (ST-103), and `steward atc` is the coordin
 
 The crew resequenced the roadmap on 2026-12-08: automated fixing and the separation of discovery
 from execution, planned for 0.4.0 until then, move to 0.5.0, and credential isolation to 0.6.0.
-The work that landed after v0.3.0 delivered neither, and ST-85 still has open questions.
+The work that landed after v0.3.0 delivered neither, and ST-85 then still had open questions.
 
 ### 0.5.0 — Automated fixing and discovery/execution separation
 
@@ -202,13 +202,20 @@ Respond to blocking reviews and qualifying failed checks through bounded correct
 the existing work, followed by fresh independent review of each changed head. Persist or derive
 retry bounds across restarts, and escalate when progress stops or the bound is reached. Failed
 setup, cancelled checks and unrelated infrastructure failures must not cause indefinite retries.
-Which failed checks qualify and the retry/recovery contracts require story refinement.
+ST-114 says which failed checks qualify, and the retry and recovery contracts for them.
 
-Draft ST-85 holds the general coordinator boundary between scheduled discovery and
-long-running execution: work-type-specific capacity, duplicate prevention and restart
-behavior. Its precise concurrency model remains open until evidence from the 0.3 coder.
+The scope, decided by the crew on 2026-12-11:
 
-ST-111 refines the fixing of review blocks, for a handoff's pull request.
+- ST-111, done: the coordinator fixes a handoff's pull request that a review blocked, up to the
+  gate's bound.
+- ST-114: it fixes one whose checks failed as well. A check counts when `landWhen` names it and it
+  ended `failure`; both kinds of fix share the one bound, so a failure a coder cannot fix stops
+  there.
+- ST-85, in its simplest form: scans, reviews and landings carry on while a coder works, with one
+  coder and one review at a time, no capacity settings and nothing new recorded.
+- Smaller items: ST-115 (an upgrade's pull request passes review as written), ST-71 (the pull
+  request template's Verification guidance), ST-116 (the v0.4.0 review's follow-ups) and ST-117
+  (tests that time out on Windows under load).
 
 ### 0.6.0 — Credential isolation
 
