@@ -214,8 +214,9 @@ export const RETRY_SOURCES = ['review', 'ci']
  * The section appended to a retry's prompt. It carries the contract a retry
  * previously depended on a person writing by hand: which round this is, what
  * already exists, and that the emitted PR body replaces rather than appends.
- * It lives here rather than in coder.md because a coder cannot edit
- * `.claude/prompts/`. The findings are an injected block like any other.
+ * It is built here, in code, rather than kept as prompt text, because its
+ * fields (round, roundsRemaining, findings, branch) are computed per retry.
+ * The findings are an injected block like any other.
  *
  * It tells the coder to commit and that the dispatcher pushes (OQ-84): the
  * coder's allowlist grants no push (`coderAllowedTools`), and telling it to push

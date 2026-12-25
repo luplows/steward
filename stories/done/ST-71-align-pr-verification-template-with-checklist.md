@@ -15,21 +15,21 @@ to match the checklist, so that the template explains what evidence reviewers ac
 
 ## Acceptance criteria
 
-- [ ] **AC-1** — The Verification HTML comments in
+- [x] **AC-1** — The Verification HTML comments in
       `templates/pull_request_template.md` and `.github/pull_request_template.md` give the
       same guidance: list commands actually run and their actual results, give numbers when a
       result is a measurement, explain why no project check applies if none does, and show a
       command and its output demonstrating what changed in that case. A check not run is
       identified with its reason.
-- [ ] **AC-2** — Both Verification comments include a concrete measured-result example and
+- [x] **AC-2** — Both Verification comments include a concrete measured-result example and
       a documentation-only example that explains why no project check applies and includes
       a diff command with example output. Neither example demands measurements when none
       exist or presents an unsupported assertion as a test result.
-- [ ] **AC-3** — Only the Verification comment changes in either pull request template; the
+- [x] **AC-3** — Only the Verification comment changes in either pull request template; the
       Unit, What changed and Docs check portions retain their existing project-specific text.
       Both revised comments agree with Integrity items 1 and 2 in
       `templates/review-checklist.md` and `REVIEW.md`.
-- [ ] **AC-4** — Remove the `**Planned (ST-71)**` marker from the corresponding decision in
+- [x] **AC-4** — Remove the `**Planned (ST-71)**` marker from the corresponding decision in
       `docs/agent-workflow-design.md` once the updated templates are implemented.
 
 ## Out of scope
