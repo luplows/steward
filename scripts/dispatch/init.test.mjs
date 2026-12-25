@@ -1,6 +1,6 @@
 // @vitest-environment node
 
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { execFileSync } from 'node:child_process'
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -39,9 +39,6 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.
 const CLI = path.join(ROOT, 'scripts', 'dispatch', 'cli.mjs')
 const SHA = '0123456789abcdef0123456789abcdef01234567'
 const REPO = 'acme/widgets'
-
-// Each run of init clones a real origin, commits and pushes, and some tests run it several times.
-vi.setConfig({ testTimeout: 60_000 })
 
 // Every test runs init in a temporary repository whose `origin` is a local bare repository,
 // reached through the URL mapping only tests pass, with GitHub's answers injected, user config in

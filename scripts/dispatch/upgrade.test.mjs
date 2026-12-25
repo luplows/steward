@@ -1,6 +1,6 @@
 // @vitest-environment node
 
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -23,8 +23,6 @@ const C_LATER = 'c0ffee0000000000000000000000000000000002' // a later commit, ta
 const C_BRANCH = 'c0ffee0000000000000000000000000000000003' // on a release branch, diverged from the line above
 const C_DEV = 'c0ffee0000000000000000000000000000000004' // main, version 0.0.0
 const LINE = [C_935F, C_0B1D, C_CAND, C_DEV, C_LATER]
-
-vi.setConfig({ testTimeout: 60_000 })
 
 let base
 const GIT_ENV = ['GIT_CONFIG_GLOBAL', 'GIT_CONFIG_NOSYSTEM']

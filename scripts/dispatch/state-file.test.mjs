@@ -9,6 +9,7 @@ import { coordinatorPath, readRecord, runCoordinator, stopRequestPath } from './
 import { projectsPath, readProjects } from './project.mjs'
 import { interruptRunning, readReviews, reviewsPath } from './review-admission.mjs'
 import { readStateFile, writeStateFile } from './state-file.mjs'
+import { until } from './test-support.mjs'
 
 // In a file of its own because it replaces these three of `node:fs` for what it imports. Each
 // passes through until a test sets its hook, which throws to make the call fail.
@@ -38,15 +39,6 @@ const freshHome = () => {
   return dir
 }
 const freshFile = () => path.join(freshHome(), 'state.json')
-
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
-async function until(check, ms = 15_000) {
-  const end = Date.now() + ms
-  while (!check()) {
-    if (Date.now() > end) throw new Error('timed out')
-    await sleep(10)
-  }
-}
 
 /** The way each step fails. A write gets part way first, so that a direct write would be caught. */
 const FAILURES = [
