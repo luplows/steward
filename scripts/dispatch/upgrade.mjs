@@ -213,8 +213,8 @@ const withEndingsOf = (like, text) => {
 export const STANDARD_SECTIONS = ['What changed', 'Verification', 'Docs check']
 /** The section the body adds for what is left to the crew, or fills when the template has it. */
 export const CREW_SECTION = 'Crew action required'
-/** steward's own `Unit:` line and three sections: the body's frame when the project has no template, or an empty one. */
-const STANDARD_FRAME = ['Unit:', '', ...STANDARD_SECTIONS.flatMap((title) => [`## ${title}`, ''])].join('\n')
+/** steward's own `Unit: none` line and three sections: the body's frame when the project has no template, or an empty one. */
+const STANDARD_FRAME = ['Unit: none', '', ...STANDARD_SECTIONS.flatMap((title) => [`## ${title}`, ''])].join('\n')
 const HEADING_RE = /^(#{1,6})\s+(.*\S)/
 const sameTitle = (a, b) => a.trim().replace(/\s+/g, ' ').toLowerCase() === b.toLowerCase()
 
@@ -236,6 +236,17 @@ export function readTemplate(text) {
     else if (unit === null && line.startsWith('Unit:')) unit = { index, value: line.slice('Unit:'.length).replace(/<!--.*?(-->|$)/g, '').trim() }
   })
   return { lines, headings, unit }
+}
+
+/**
+ * `lines` with the empty `Unit:` line, if any, written as `Unit: none`: an upgrade implements no
+ * unit. A `Unit:` line with text of its own, or no `Unit:` line at all, is left as it is.
+ */
+function withUnitNone(lines, unit) {
+  if (unit === null || unit.value !== '') return lines
+  const copy = [...lines]
+  copy[unit.index] = 'Unit: none'
+  return copy
 }
 
 /**
@@ -366,17 +377,16 @@ export function bodySections(facts, frame) {
       `${exceptions.length === 0 ? '' : `, apart from ${exceptions.join(' and ')}, ${exceptions.length === 1 ? 'which it did not change' : 'neither of which it changed'}`}. ` +
       `It did not look for text that names the pin ${code(installed.pin)} or says what form the pin takes.`,
     '',
-    "**Crew action required**: confirm whether the project's documentation must change with this upgrade: for example `README.md`, or other text that " +
-      `names ${code(installed.pin)} or says whether steward is pinned to a tag or a commit${formChange}.`,
+    '`steward upgrade` changed only the files **What changed** lists: no documentation changed with this upgrade.',
   ]
 
   const unitText =
     frame.kind === 'standard'
-      ? '`steward upgrade` wrote the `Unit:` line empty: it names no unit.'
+      ? '`steward upgrade` wrote the `Unit:` line as `Unit: none`: an upgrade implements no unit.'
       : frame.unit === null
         ? 'the template has no `Unit:` line, and `steward upgrade` added none: it names no unit.'
         : frame.unit.value === ''
-          ? "the template's `Unit:` line is left empty: `steward upgrade` names no unit."
+          ? "the template's `Unit:` line was empty, so `steward upgrade` wrote it as `Unit: none`: an upgrade implements no unit."
           : "the template's `Unit:` line is left as the template has it: `steward upgrade` names no unit."
   const decisionLines = sameCommit
     ? ['- Configuration: no migration ran, since both pins name the same commit of steward.']
@@ -390,6 +400,8 @@ export function bodySections(facts, frame) {
       "If the project's review needs a unit, link one this pull request implements, with the criteria it is to be reviewed against.",
     '- Preparatory work: work the project needs before this upgrade, such as documentation or CI changes, can be a unit and pull request of its own. ' +
       `Commits added to this branch are not part of what \`steward upgrade\` generated or checked.`,
+    "- Docs: confirm whether the project's documentation must change with this upgrade: for example `README.md`, or other text that " +
+      `names ${code(installed.pin)} or says whether steward is pinned to a tag or a commit${formChange}.`,
     "- CI: check what the project's CI reports for this pull request; `steward upgrade` ran none of it.",
     ...decisionLines,
     "- Landing: turning unattended landing on is the crew's own settings pull request.",
@@ -407,8 +419,10 @@ export function bodySections(facts, frame) {
  * The draft pull request's body. `template` is the project's pull request template (`{ path, text
  * }`), or `null` when it has none. A template with the three `STANDARD_SECTIONS` gets `upgrade`'s
  * text at the end of each, and a `CREW_SECTION` at its end unless it has one; the rest of its text
- * is kept. With no template, or an empty one, the body is steward's own `Unit:` line and three
+ * is kept. With no template, or an empty one, the body is steward's own `Unit: none` line and three
  * sections, filled the same way. Any other template follows `upgrade`'s text, as it is, unfilled.
+ * An empty `Unit:` line, wherever the template puts it, is written as `Unit: none`: an upgrade
+ * implements no unit. A `Unit:` line with text of its own is left as it is.
  */
 export function pullBody(facts) {
   const { template } = facts
@@ -437,11 +451,12 @@ export function pullBody(facts) {
   }
   const frame = { kind: standard ? 'standard' : 'project', unit: read.unit, note, templatePath: template?.path ?? null }
   const parts = bodySections(facts, frame)
+  const eol = !standard && template.text.includes('\r\n') ? '\r\n' : '\n'
+  const patchedLines = withUnitNone(read.lines, read.unit)
 
   if (standard || mapping.mapped) {
-    const eol = !standard && template.text.includes('\r\n') ? '\r\n' : '\n'
     const fills = [...STANDARD_SECTIONS.map((title, i) => [title, [parts.whatChanged, parts.verification, parts.docsCheck][i]]), [CREW_SECTION, parts.crew]]
-    const lines = fillSections(read.lines, read.headings, fills)
+    const lines = fillSections(patchedLines, read.headings, fills)
     if (!mapping.hasCrew) {
       while (lines.length > 0 && lines.at(-1).trim() === '') lines.pop()
       lines.push('', `## ${CREW_SECTION}`, '', ...parts.crew, '')
@@ -471,7 +486,7 @@ export function pullBody(facts) {
     '',
     '---',
     '',
-    template.text,
+    patchedLines.join(eol),
   ].join('\n')
 }
 
