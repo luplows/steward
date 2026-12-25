@@ -2,7 +2,7 @@
 
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { execFile, execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -982,6 +982,87 @@ describe('ST-61/AC-9: only reviews, whatever a project\'s conventions', () => {
     expect(sessions).toHaveLength(2)
   })
 
+  it('ST-85/AC-3, AC-7: the Git commands of a real review and of a coding turn on one owned checkout, running together, never overlap', async () => {
+    // `coder.mjs` is a stand-in in this file; its real `git` and `pushBranch` are what a turn runs.
+    const { git: coderGit, pushBranch } = await vi.importActual('./coder.mjs')
+    const root = path.join(base, `origins-${++counter}`)
+    mkdirSync(root)
+    const home = freshHome()
+    const { bare, head } = origin(root, FILES, { unitLinks: ['file'] })
+    const owned = ownedCheckoutPath(home, FILES)
+    mkdirSync(path.dirname(owned), { recursive: true })
+    git(root, 'clone', '-q', '--no-checkout', '--branch', 'main', '--single-branch', bare, owned)
+    writeProjects(home, [FILES])
+    const hub = github(FILES, {
+      number: 2, head: { sha: head, ref: 'change' }, base: { ref: 'main' }, state: 'open', author_association: 'OWNER', draft: false, labels: [], body: 'Unit: work/requirement.md',
+    })
+
+    // The coding turn repeats its Git steps until the review has ended, and the review starts only
+    // once the turn is running, so the two are at work together.
+    let coding = false, reviewed = false, rounds = 0
+    const turn = async ({ admit }) => {
+      const work = admit(async () => {
+        while (!reviewed) {
+          const branch = `handoff/H-${++rounds}`
+          const tree = path.join(root, `coder-${rounds}`)
+          await coderGit(owned, ['fetch', 'origin', 'main'])
+          coding = true
+          const baseSha = (await coderGit(owned, ['rev-parse', 'origin/main'])).trim()
+          await coderGit(owned, ['worktree', 'add', '--no-track', '-b', branch, tree, baseSha])
+          await coderGit(tree, ['commit', '-q', '--allow-empty', '-m', 'coded'])
+          expect(await pushBranch({ cwd: tree, branch, baseSha })).toMatchObject({ status: 'pushed' })
+          await coderGit(owned, ['worktree', 'remove', '--force', tree])
+        }
+        return { status: 'none' }
+      })
+      return work
+    }
+    const run = async () => ({ pid: 1, record: {
+      role: 'reviewer', exitCode: 0, signal: null, stoppedFor: null,
+      stdout: JSON.stringify({ type: 'result', subtype: 'success', is_error: false, stop_reason: 'end_turn', result: JSON.stringify({ head, verdict: 'pass', summary: 'Read.', findings: [], sections: [{ name: 'Client policy', applied: true }] }) }),
+    } })
+    const reviewOptions = {
+      baseEnv: {}, userConfig: async () => fixtureUserConfig(), usage: async () => UNDER, scratchRoot: root,
+      sessionOptions: { run, executable: 'stand-in', timeoutMs: 4567, stallMs: 3456, maxBudgetUsd: 1.25 },
+    }
+
+    const traces = path.join(root, 'traces')
+    mkdirSync(traces)
+    vi.stubEnv('GIT_TRACE2_EVENT', traces)
+    try {
+      const clock = controllableClock()
+      const coordinator = runCoordinator({ homedir: home, pollMs: 10, now: clock.now, fields: { intervalMinutes: INTERVAL } })
+      let scans = 0
+      const listCandidates = async () => (++scans === 1 ? [] : [eligible(FILES, 2, head)])
+      const scheduling = scheduleReviews({
+        homedir: home, coordinator, intervalMinutes: INTERVAL, contexts: () => hub.contexts, listCandidates, reviewOptions, coding: { turn }, now: clock.now, wait: clock.wait,
+      })
+      running.push({ coordinator, scheduling })
+      await until(() => coding && clock.waits.length > 0, 45_000)
+      clock.elapse()
+      await until(() => readReviews(reviewsPath(home))[0]?.result !== undefined, 45_000).finally(() => { reviewed = true })
+      expect(readReviews(reviewsPath(home))[0].result.status).toBe('recorded')
+      await until(() => readRecord(coordinatorPath(home)).codingProblem === null, 45_000)
+    } finally {
+      reviewed = true
+      vi.unstubAllEnvs()
+    }
+
+    // Each Git process writes one file of events; one that another Git process started has a `/` in
+    // its session ID, and belongs to the command that started it.
+    const commands = readdirSync(traces).map((name) => {
+      const events = readFileSync(path.join(traces, name), 'utf8').trim().split('\n').map((line) => JSON.parse(line))
+      const started = events.find(({ event }) => event === 'start')
+      return { sid: started.sid, argv: started.argv.join(' '), from: started.time, to: events.at(-1).time }
+    }).filter(({ sid }) => !sid.includes('/')).sort((a, b) => (a.from < b.from ? -1 : 1))
+    const at = (part) => commands.findIndex(({ argv }) => argv.includes(part))
+    // The review ran amid the turn's commands: a coding command came before and after it.
+    expect(at('fetch --prune')).toBeGreaterThan(at('fetch origin main'))
+    expect(commands.findLastIndex(({ argv }) => argv.includes('handoff/H-'))).toBeGreaterThan(at('worktree add --detach'))
+    const overlapping = commands.slice(1).flatMap((command, i) => (command.from < commands[i].to ? [[commands[i].argv, command.argv]] : []))
+    expect(overlapping).toEqual([])
+  })
+
   it('the owned checkout is brought to origin\'s main for a turn, not left where activation put it', async () => {
     const root = path.join(base, `origins-${++counter}`)
     mkdirSync(root)
@@ -1893,6 +1974,30 @@ describe('ST-93: the coordinator codes one approved handoff at a time, after wha
     await until(() => ended === 1)
     await nextScan(h, 3)
     expect(turnsOf(h)).toBe(2)
+  })
+
+  it('ST-85/AC-1, AC-7: a landing attempt runs while a coding turn is held', async () => {
+    const long = gate()
+    const landed = []
+    const home = freshHome()
+    const listings = {}
+    const h = coded(async () => { await long.held; return done }, {
+      home, repos: [A], listings,
+      readSettings: async () => fixtureSettings({ repo: A, land: true }),
+      landing: { attempt: { land: async ({ number }) => { landed.push(number); return MERGED(number) }, readPull: async () => ({ state: 'open', headSha: HEAD }) } },
+    })
+    await idle(h)
+    expect(turnsOf(h)).toBe(1)
+    expect(landed).toEqual([])
+    listings[A] = [{ ...eligible(A, 7), status: 'already-reviewed' }]
+    await nextScan(h, 2)
+    expect(landed).toEqual([7])
+    expect(recordOf(h).lastLanding).toMatchObject({ repo: A, number: 7, status: 'merged' })
+    // The turn is still the first one, and has not ended.
+    expect(turnsOf(h)).toBe(1)
+    expect(recordOf(h).lastCoding).toBeUndefined()
+    long.release()
+    await until(() => recordOf(h).lastCoding?.status === 'completed')
   })
 
   it('ST-85/AC-2: however many passes find it eligible, only one coding turn runs at a time', async () => {

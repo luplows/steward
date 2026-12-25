@@ -759,24 +759,24 @@ still-eligible one after a restart. The runway checks each request again and dec
 After the scans, review turns and landing attempts that were due, each pass starts at most one
 coding turn (`codeNextHandoff`,
 [`scripts/dispatch/handoff-coding.mjs`](scripts/dispatch/handoff-coding.mjs)), unless coding is
-blocked (below) or one is already running. It selects the oldest eligible approved
-handoff (above) and, in one write to `handoffs.json` and before any branch is claimed, setup run or
-model started, makes it `admitted` and gives it an admission: a unique ID, the handoff, the approved
-version, the repository, the branch it will be coded on and the time. The record is read again
-first, so a handoff reapproved or withdrawn since it was selected is not admitted. The turn calls
+blocked (below) or one is already running. It selects the oldest eligible approved handoff (above)
+and, in one write to `handoffs.json` and before any branch is claimed, setup run or model started,
+makes it `admitted` and gives it an admission: a unique ID, the handoff, the approved version, the
+repository, the branch it will be coded on and the time. The record is read again first, so a
+handoff reapproved or withdrawn since it was selected is not admitted. The turn calls
 `executeHandoff` with that admission, which it confirms against the same file each time it checks,
-and, for a branch that was pushed, `publishHandoff`, once. The coordinator never waits for either here
-(ST-85): the turn runs beside the scans, review turns and landing attempts of every later pass, so at
-most one coder and one review run at once, and a coding session, which can last as long as a coder
-session does, delays none of them. A graceful stop admits no new coding turn, and waits for a
+and, for a branch that was pushed, `publishHandoff`, once. The coordinator never waits for either
+here (ST-85): the turn runs beside the scans, review turns and landing attempts of every later pass,
+so at most one coder and one review run at once, and a coding session, which can last as long as a
+coder session does, delays none of them. A graceful stop admits no new coding turn, and waits for a
 running one to finish, same as a running review. At most one coding turn runs at a time: a handoff
 eligible at a pass where one is already running is looked at again only at a later pass, not when
-the running one ends, since nothing wakes the coordinator early for that. Whatever runs beside
-what, the coordinator's own Git commands on a project's owned checkout -- bringing it to `main`, a
-worktree's creation or removal, a fetch and a push -- run one at a time there, in the order they are
-started (`checkout-lock.mjs`); a command a coder or reviewer session runs in its own worktree is not
-covered. How a turn ends is written to
-the handoff's record, with the admission cleared, in one write:
+the running one ends, since nothing wakes the coordinator early for that. Whatever runs beside what,
+the coordinator's own Git commands on a project's owned checkout -- bringing it to `main`, a
+worktree's creation or removal, a fetch and a push, from the checkout or from a worktree of it --
+run one at a time, in the order they are started (`checkout-lock.mjs`); a command a coder or
+reviewer session runs in its own worktree is not covered. How a turn ends is written to the
+handoff's record, with the admission cleared, in one write:
 
 - **A pull request was opened:** `completed`, with the pull request, branch and head. A later scan
   or a restart does not code it again.

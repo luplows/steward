@@ -1,26 +1,52 @@
 /**
- * Serializes the coordinator's own Git commands against a project's owned checkout (ST-85/AC-3):
- * the update to `main`, a worktree's creation or removal, a fetch and a push all run through `git`
- * or `gitOrNull` (`coder.mjs`) or `updateOwnedCheckout` (`project.mjs`), each of which takes this
- * lock, keyed by the directory the command runs in, before running. Two calls keyed by the same
- * directory never run at once; calls keyed by different directories, such as a coder or reviewer
- * session's own worktree, never wait on each other. The lock lives only in this process's memory,
- * matching the threat model of one coordinator on one machine.
+ * Runs the coordinator's own Git commands on one repository one at a time (ST-85/AC-3), as a coding
+ * turn runs beside reviews and landing attempts and they share a project's owned checkout.
+ *
+ * What takes the lock is each function that starts Git there: `git` in `coder.mjs` (handoffs and
+ * fixes: fetches, worktrees, pushes), `git` in `review.mjs`, `readRules` (`rules.mjs`), `readUnit`
+ * (`unit.mjs`) and `updateOwnedCheckout` (`project.mjs`). New code that starts Git in an owned
+ * checkout, or in a worktree of one, takes it too.
+ *
+ * The lock is the repository's, not the directory's: a worktree shares its checkout's refs and
+ * objects, so a push from a worktree waits for a fetch in the owned checkout. A command that a coder
+ * or reviewer session runs itself is started by that session, not here, and takes no lock. The lock
+ * is in this process's memory, for one coordinator on one machine.
  */
+import { readFileSync, realpathSync, statSync } from 'node:fs'
+import path from 'node:path'
+
 const queues = new Map()
 
 /**
- * Runs `fn` once every earlier call keyed by `dir` has settled, whatever it resolved or threw.
- * Removes `dir` from the map once its queue is empty again, so a directory used once, such as a
- * worktree, is not kept forever.
+ * The Git directory that `dir`, the top of a checkout or of a linked worktree, shares with every
+ * other worktree of its repository; `dir` itself when it is neither. Read from the files Git keeps
+ * (gitrepository-layout: a worktree's `.git` file names its own directory, whose `commondir` names
+ * the shared one), so that finding the lock starts no Git command.
+ */
+export function lockKey(dir) {
+  try {
+    const dotGit = path.join(dir, '.git')
+    if (statSync(dotGit).isDirectory()) return realpathSync.native(dotGit)
+    const own = path.resolve(dir, readFileSync(dotGit, 'utf8').replace(/^gitdir:/, '').trim())
+    return realpathSync.native(path.resolve(own, readFileSync(path.join(own, 'commondir'), 'utf8').trim()))
+  } catch {
+    return path.resolve(dir)
+  }
+}
+
+/**
+ * Runs `fn` once every earlier call for the repository of `dir` has settled, whatever it resolved or
+ * threw, and settles as `fn` does. `fn` must not call this for the same repository, as it would wait
+ * for itself. A repository's queue is removed once it is empty.
  */
 export function withCheckoutLock(dir, fn) {
-  const previous = queues.get(dir) ?? Promise.resolve()
+  const key = lockKey(dir)
+  const previous = queues.get(key) ?? Promise.resolve()
   const turn = previous.then(fn, fn)
   const settled = turn.then(() => {}, () => {})
-  queues.set(dir, settled)
+  queues.set(key, settled)
   settled.then(() => {
-    if (queues.get(dir) === settled) queues.delete(dir)
+    if (queues.get(key) === settled) queues.delete(key)
   })
   return turn
 }

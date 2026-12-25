@@ -17,33 +17,33 @@ does.
 
 ## Acceptance criteria
 
-- [ ] **AC-1** — **Coding runs beside the rest.** A coding turn (a fix, `codeNextFix`, or a
+- [x] **AC-1** — **Coding runs beside the rest.** A coding turn (a fix, `codeNextFix`, or a
       handoff, `codeNextHandoff`, as `scheduleReviews` takes them through `coding.turn` in
       `scripts/dispatch/coordinator-scheduler.mjs`) is started and not waited for: while it runs,
       scans come due and run, and review turns and landing attempts run, as they do with no
       coding. The intervals keep their times, and `status` gives `nextScanAt` (and
       `nextLandingScanAt`) while a coder works.
-- [ ] **AC-2** — **Fixed capacity.** At most one coding session and at most one review run at once,
+- [x] **AC-2** — **Fixed capacity.** At most one coding session and at most one review run at once,
       and landing attempts run one at a time, as now. No setting changes these numbers. A coding
       turn is admitted only when no coding turn is running, at the point in a pass where the
       coordinator would take one now; work that was eligible but not admitted is looked at again
       at a later pass, not on a wake-up when the session ends.
-- [ ] **AC-3** — **The checkout is shared one step at a time.** Within the coordinator, no two of
+- [x] **AC-3** — **The checkout is shared one step at a time.** Within the coordinator, no two of
       its own git commands run in a project's owned checkout at once: the update to `main`, a
       worktree's creation or removal, a fetch and a push each wait for one already running there.
       Commands a coder or reviewer session runs in its own worktree are not covered.
-- [ ] **AC-4** — **Stop and restart.** A graceful stop admits no new review or coding turn and
+- [x] **AC-4** — **Stop and restart.** A graceful stop admits no new review or coding turn and
       waits for both a running review and a running coding turn to end before the coordinator
       exits. A `start` after a coordinator that ended without a graceful stop marks the work it
       admitted as `start` marks it now (an admitted handoff or fix `interrupted`, a review as
       ST-60 recovers it). No record or field is added to make this so.
-- [ ] **AC-5** — **Status.** `steward coordinator status` (and `--json`) shows a running review
+- [x] **AC-5** — **Status.** `steward coordinator status` (and `--json`) shows a running review
       and a running coding session at the same time, each as it is shown alone now.
-- [ ] **AC-6** — **Docs.** `README.md`'s account of the coordinator's turns no longer says that a
+- [x] **AC-6** — **Docs.** `README.md`'s account of the coordinator's turns no longer says that a
       coding session delays scans, reviews or landing attempts, and says what runs at once (AC-2)
       and what a graceful stop waits for. The **Planned (ST-85)** marker in
       `docs/agent-workflow-design.md` is removed, with the passage corrected to what was built.
-- [ ] **AC-7** — **Tests**, in Vitest, with a coding turn held open by a fake until the test
+- [x] **AC-7** — **Tests**, in Vitest, with a coding turn held open by a fake until the test
       releases it:
       - a scan that comes due while the turn is held runs, and a review it finds is reviewed;
       - a landing attempt runs while the turn is held;

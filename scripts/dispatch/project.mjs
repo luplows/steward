@@ -124,8 +124,8 @@ export function readProjectsSync(file) {
 /**
  * Brings the owned checkout `owned` to origin's main, as `activate` does for one already cloned,
  * without blocking the coordinator while Git runs. Throws what Git said, and throws when `owned` is
- * no checkout, which only `activate` clones. ST-85/AC-3: its two Git commands run under the same
- * lock, keyed by `owned`, as every other coordinator command on that checkout.
+ * no checkout, which only `activate` clones. ST-85/AC-3: its two Git commands run under the
+ * lock that every other coordinator command on that repository takes (`checkout-lock.mjs`).
  */
 export async function updateOwnedCheckout(owned) {
   if (!isCheckout(owned)) throw new Error(`${owned} is not a checkout; activating the project again clones it`)

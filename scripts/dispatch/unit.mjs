@@ -11,6 +11,7 @@
  */
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
+import { withCheckoutLock } from './checkout-lock.mjs'
 import { getIssue } from './github.mjs'
 
 const execFileAsync = promisify(execFile)
@@ -113,11 +114,11 @@ async function readFileOnMain(target, { repoDir, base }) {
   }
   const spec = `${REMOTE}/${base}:${target}`
   const git = (args) =>
-    execFileAsync('git', ['-c', 'core.quotepath=off', ...args], {
+    withCheckoutLock(repoDir, () => execFileAsync('git', ['-c', 'core.quotepath=off', ...args], {
       cwd: repoDir,
       maxBuffer: 64 * 1024 * 1024,
       windowsHide: true,
-    })
+    }))
   try {
     const type = (await git(['cat-file', '-t', spec])).stdout.trim()
     if (type !== 'blob') return unreadable(`${target}: is not a file on ${REMOTE}/${base}`)

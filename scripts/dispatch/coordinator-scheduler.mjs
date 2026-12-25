@@ -51,9 +51,9 @@
  *
  * The coordinator's own Git commands on a project's owned checkout -- the update to `main`, a
  * worktree's creation or removal, a fetch and a push, wherever a review turn, a landing attempt or
- * a coding turn makes one -- run one at a time there (ST-85/AC-3, `checkout-lock.mjs`), whatever
- * else runs beside them; a command a coder or reviewer session runs in its own worktree is not
- * covered.
+ * a coding turn makes one -- run one at a time (ST-85/AC-3, `checkout-lock.mjs`), a push from a
+ * worktree of that checkout included, whatever else runs beside them; a command a coder or reviewer
+ * session runs in its own worktree is not covered.
  *
  * The threat model is one member of the crew, one coordinator, one automatic review or landing
  * attempt and one coding turn at a time, on one machine. The bounds on usage are these turns, the
