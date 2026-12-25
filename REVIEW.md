@@ -39,7 +39,9 @@ A section that restates the PR title in other words is also unfilled.
    that reverts a deferred capability and names the pull requests it
    reverts. It is also accepted where the only changes to code are to
    comments and test descriptions, so that documentation can be corrected
-   wherever it is written. The review's note on the unit says which it found:
+   wherever it is written. It is also accepted for a pull request `steward
+   upgrade` opened, whose changes are only those its body lists under What
+   changed. The review's note on the unit says which it found:
    a link read, a link not read and why, `Unit: none`, or no `Unit:` line, and
    several links are reported as such.
 5. A pull request into a release branch (`release/vX.Y.Z`) changes nothing

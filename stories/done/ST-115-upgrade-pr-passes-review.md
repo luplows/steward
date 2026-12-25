@@ -16,27 +16,27 @@ an empty `Unit:` line and an unfinished Docs check, as pinpoint's and steward's 
 
 ## Acceptance criteria
 
-- [ ] **AC-1** — **Unit line.** The body `steward upgrade` writes (`pullBody`,
+- [x] **AC-1** — **Unit line.** The body `steward upgrade` writes (`pullBody`,
       `scripts/dispatch/upgrade.mjs`) has `Unit: none` where it now leaves the line empty: in
       steward's own frame, and in a project template whose `Unit:` line is empty. A template
       `Unit:` line with text of its own is left as it is. The crew section's Unit suggestion says
       that the line says `none` because an upgrade implements no unit.
-- [ ] **AC-2** — **Docs check.** The Docs check section states, as a finding rather than a request,
+- [x] **AC-2** — **Docs check.** The Docs check section states, as a finding rather than a request,
       that `steward upgrade` changed only the files it lists under What changed, so that no
       documentation changed with it. The request that the crew confirm whether documentation
       must change, now under Docs check as **Crew action required**, moves to the crew section, as
       a suggestion.
-- [ ] **AC-3** — **Checklists.** The **Every pull request** item on the `Unit:` line, in both
+- [x] **AC-3** — **Checklists.** The **Every pull request** item on the `Unit:` line, in both
       `templates/review-checklist.md` and this repository's `REVIEW.md`, also accepts `Unit: none`
       for a pull request opened by `steward upgrade` whose changes are only those its body lists
       under What changed.
-- [ ] **AC-4** — **Docs.** `README.md`'s account of `steward upgrade` says what its pull request's
+- [x] **AC-4** — **Docs.** `README.md`'s account of `steward upgrade` says what its pull request's
       `Unit:` line and Docs check say. It also says that a project installed before this change
       keeps its own copy of the checklist, which `steward upgrade` does not change, so the crew
       adds the same acceptance to it by hand if they want upgrades to pass there. The
       **Planned (ST-115)** marker in `docs/agent-workflow-design.md` is removed, with the passage
       corrected wherever what was built differs.
-- [ ] **AC-5** — **Tests**, in Vitest, in `scripts/dispatch/upgrade.test.mjs`:
+- [x] **AC-5** — **Tests**, in Vitest, in `scripts/dispatch/upgrade.test.mjs`:
       - with no template, and with a template whose `Unit:` line is empty, the body's line is
         `Unit: none`; with a template whose line has text, that text is kept;
       - the Docs check section holds no **Crew action required**, and the crew section does.

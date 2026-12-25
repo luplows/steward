@@ -18,8 +18,6 @@ import { fixtureSettings, fixtureUserConfig } from './settings-fixture.mjs'
 const REPO = 'acme/widgets'
 const BLOCKED = 'b'.repeat(40)
 
-vi.setConfig({ testTimeout: 60_000 })
-
 let base
 const GIT_ENV = ['GIT_CONFIG_GLOBAL', 'GIT_CONFIG_NOSYSTEM']
 const savedEnv = {}

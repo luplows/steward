@@ -41,7 +41,9 @@ A section that restates the PR title in other words is also unfilled.
    riding along.
 3. A change to code links the unit it implements, with a `Unit:` line in its
    body. `Unit: none` is accepted only where no unit could exist, such as a
-   pull request that writes the unit itself. The review's note on the unit
+   pull request that writes the unit itself. It is also accepted for a pull
+   request `steward upgrade` opened, whose changes are only those its body
+   lists under What changed. The review's note on the unit
    says which it found: a link read, a link not read and why, `Unit: none`, or
    no `Unit:` line, and several links are reported as such.
 

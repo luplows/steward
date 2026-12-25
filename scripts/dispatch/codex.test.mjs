@@ -78,7 +78,7 @@ describe('ST-32/AC-3: Codex usage, read with no model call', () => {
     const answer = await rateLimitsRpc({ executable: 'codex', cwd: dir, timeoutMs: 20_000, spawnFn })
     expect(answer).toEqual({ ok: true, result: PLUS })
     await expect(exitsWithin(spawnFn.first, 5000)).resolves.toBeUndefined()
-  }, 30_000)
+  })
 
   it('ST-32/AC-3: a Plus-shaped answer gives the 300-minute window as session and the 10080-minute one as weekly', async () => {
     const usage = await readCodexUsage({ executable: 'codex', cwd: dir, rpc: async () => ({ ok: true, result: PLUS }) })
@@ -117,13 +117,13 @@ describe('ST-32/AC-3: Codex usage, read with no model call', () => {
     expect(usage).toEqual({ ok: false, reason: 'codex app-server gave no rate limits within 1.5 seconds' })
     expect(Date.now() - started).toBeLessThan(15_000)
     await expect(exitsWithin(spawnFn.first, 5000)).resolves.toBeUndefined()
-  }, 30_000)
+  })
 
   it('ST-32/AC-3: a process that cannot start is unreadable', async () => {
     const usage = await readCodexUsage({ executable: path.join(dir, 'no-such-codex.exe'), cwd: dir, timeoutMs: 5000 })
     expect(usage.ok).toBe(false)
     expect(usage.reason).toMatch(/codex app-server/)
-  }, 30_000)
+  })
 })
 
 describe('ST-32/AC-2, AC-5: the Codex reviewer session', () => {

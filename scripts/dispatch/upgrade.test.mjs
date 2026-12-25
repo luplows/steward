@@ -1,6 +1,6 @@
 // @vitest-environment node
 
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -23,8 +23,6 @@ const C_LATER = 'c0ffee0000000000000000000000000000000002' // a later commit, ta
 const C_BRANCH = 'c0ffee0000000000000000000000000000000003' // on a release branch, diverged from the line above
 const C_DEV = 'c0ffee0000000000000000000000000000000004' // main, version 0.0.0
 const LINE = [C_935F, C_0B1D, C_CAND, C_DEV, C_LATER]
-
-vi.setConfig({ testTimeout: 60_000 })
 
 let base
 const GIT_ENV = ['GIT_CONFIG_GLOBAL', 'GIT_CONFIG_NOSYSTEM']
@@ -725,7 +723,7 @@ describe('ST-69/AC-9: what the pull request names', () => {
     const r = await runUpgrade(['--to', 'v0.2.0'], w)
     expect(r.opened.body).toContain('The project is not upgraded until it merges.')
     expect(r.opened.body).not.toMatch(/has been upgraded|was upgraded|already upgraded/)
-    expect(r.opened.body.endsWith('Unit:\n\n## What changed\n')).toBe(true)
+    expect(r.opened.body.endsWith('Unit: none\n\n## What changed\n')).toBe(true)
   })
 
   it('ST-69/AC-9: several pull request templates need --pr-template, and it must name one of them', async () => {
@@ -912,6 +910,9 @@ const STEWARD_PR_TEMPLATE = readFileSync(path.join(TEMPLATES, 'pull_request_temp
 const PROJECT_TEMPLATE = `${STEWARD_PR_TEMPLATE}\n## Screenshots\n\n<!-- The project's own instruction: add screenshots of any UI change. -->\n`
 const TEMPLATE_PATH = '.github/pull_request_template.md'
 
+/** `text`, whose first line is the empty `Unit:` line these fixtures start with, as `steward upgrade` writes it: `Unit: none`. */
+const withUnitNone = (text) => text.replace(/^Unit:\n/, 'Unit: none\n')
+
 /** The generated base and head, read from the project's origin, not from the body. */
 const generated = (r) => ({ base: git(r.w.bare, 'rev-parse', 'main'), head: git(r.w.bare, 'rev-parse', `refs/heads/${r.opened.head}`) })
 
@@ -952,8 +953,8 @@ describe('ST-97/AC-1: an ordinary template is filled in place', () => {
     const body = r.opened.body
     for (const title of ['What changed', 'Verification', 'Docs check', 'Crew action required']) expect(headingCount(body, title), title).toBe(1)
     expect(body).not.toMatch(/^## Steward upgrade$/m)
-    expect(body.startsWith('Unit:\n<!-- Complete this line')).toBe(true)
-    expectKeptInOrder(body, PROJECT_TEMPLATE)
+    expect(body.startsWith('Unit: none\n<!-- Complete this line')).toBe(true)
+    expectKeptInOrder(body, withUnitNone(PROJECT_TEMPLATE))
     expect(section(body, 'What changed')).toContain('<!-- What this PR does and why.')
     expect(section(body, 'What changed')).toContain(`- Generated head: \`${head}\`, one commit on \`${base}\`.`)
     expect(section(body, 'Verification')).toContain('**Verified** by steward ')
@@ -975,11 +976,11 @@ describe('ST-97/AC-1: an ordinary template is filled in place', () => {
     const crew = section(r.opened.body, 'Crew action required')
     expect(crew.indexOf('- Our own item.')).toBeLessThan(crew.indexOf('Suggestions, not requirements'))
     expect(r.opened.body.trimEnd().endsWith('## Screenshots')).toBe(true)
-    expectKeptInOrder(r.opened.body, text)
+    expectKeptInOrder(r.opened.body, withUnitNone(text))
   })
 
   /** A standard template whose What changed section holds the lines `extra`. */
-  const withExample = (extra) => ['Unit:', '', '## What changed', '', ...extra, '', '## Verification', '', '## Docs check', ''].join('\n')
+  const withExample = (extra) => ['Unit: none', '', '## What changed', '', ...extra, '', '## Verification', '', '## Docs check', ''].join('\n')
   // Review 2's examples: inline code that looks like a fence, and `<!--` in inline code.
   const inline = {
     'a line of inline code made of three backticks': ['```example```'],
@@ -1147,18 +1148,20 @@ describe('ST-97/AC-4: Docs check, and what is left to the crew', () => {
     )
     const none = await runUpgrade(['--to', 'v0.2.0'], world())
     expect(section(none.opened.body, 'Docs check')).toContain("or the project's other documentation, apart from validating `REVIEW.md`, which it did not change.")
-    expect(docs).toContain("**Crew action required**: confirm whether the project's documentation must change with this upgrade")
-    expect(docs).toContain('(this upgrade changes the pin from a tag to a commit)')
+    expect(docs).toContain('`steward upgrade` changed only the files **What changed** lists: no documentation changed with this upgrade.')
+    expect(docs).not.toContain('Crew action required')
     const crew = section(r.opened.body, 'Crew action required')
     expect(crew).toMatch(/^Suggestions, not requirements: the project's own rules decide which apply/m)
     expect(crew).toContain(
-      `- Unit: the template's \`Unit:\` line is left empty: \`steward upgrade\` names no unit. \`steward.config.json\` at \`${base}\` gives \`unitLinks\` as \`["file","issue"]\`.`,
+      `- Unit: the template's \`Unit:\` line was empty, so \`steward upgrade\` wrote it as \`Unit: none\`: an upgrade implements no unit. \`steward.config.json\` at \`${base}\` gives \`unitLinks\` as \`["file","issue"]\`.`,
     )
     expect(crew).toMatch(/- Preparatory work: .*a unit and pull request of its own/)
+    expect(crew).toContain("- Docs: confirm whether the project's documentation must change with this upgrade")
+    expect(crew).toContain('(this upgrade changes the pin from a tag to a commit)')
     expect(crew).toMatch(/- CI: check what the project's CI reports/)
     expect(crew).toMatch(/- After this pull request merges, by hand:\n {2}- Check the pin in effect/)
     expect(crew).toMatch(/- Configuration: no migration of this upgrade asked the project for a decision\./)
-    expect(r.opened.body.split('\n')[0]).toBe('Unit:')
+    expect(r.opened.body.split('\n')[0]).toBe('Unit: none')
   })
 
   it('ST-97/AC-4: the same pin form says nothing of a change of form', async () => {
@@ -1172,31 +1175,32 @@ describe('ST-97/AC-5: no template, an empty one and a custom one', () => {
     const r = await runUpgrade(['--to', 'v0.2.0'], world())
     expect(r.opened.draft).toBe(true)
     const body = r.opened.body
-    expect(body.startsWith('Unit:\n\n## What changed\n\n`steward upgrade` generated this draft pull request.')).toBe(true)
+    expect(body.startsWith('Unit: none\n\n## What changed\n\n`steward upgrade` generated this draft pull request.')).toBe(true)
     for (const title of ['What changed', 'Verification', 'Docs check', 'Crew action required']) expect(section(body, title).trim(), title).not.toBe('')
     expect(body).toContain("- Template: the project has no pull request template, so this body uses steward's `Unit:` line and its three sections.")
-    expect(body).toContain('- Unit: `steward upgrade` wrote the `Unit:` line empty: it names no unit.')
+    expect(body).toContain('- Unit: `steward upgrade` wrote the `Unit:` line as `Unit: none`: an upgrade implements no unit.')
   })
 
   it('ST-97/AC-5: an empty template is said to be empty, and gets the same sections', async () => {
     const r = await runUpgrade(['--to', 'v0.2.0'], world({ files: { [TEMPLATE_PATH]: '\n' } }))
     expect(r.opened.draft).toBe(true)
-    expect(r.opened.body.startsWith('Unit:\n\n## What changed\n\n')).toBe(true)
+    expect(r.opened.body.startsWith('Unit: none\n\n## What changed\n\n')).toBe(true)
     expect(r.opened.body).toContain(
       "- Template: the project's pull request template, `.github/pull_request_template.md`, is empty, so this body uses steward's `Unit:` line and its three sections.",
     )
   })
 
-  it('ST-97/AC-5: a custom template is kept as it is, its sections are named for the crew, and it is never called ready', async () => {
+  it('ST-97/AC-5: a custom template is left unfilled, with only its empty Unit: line changed, its sections are named for the crew, and it is never called ready', async () => {
     const custom = 'Unit: \n\n# Notes\n\nOur own text, kept.\n\n## Testing\n\n- [ ] tried it\n'
+    const patched = 'Unit: none\n\n# Notes\n\nOur own text, kept.\n\n## Testing\n\n- [ ] tried it\n'
     const r = await runUpgrade(['--to', 'v0.2.0'], world({ files: { [TEMPLATE_PATH]: custom } }))
     expect(r.opened.draft).toBe(true)
     const body = r.opened.body
-    expect(body.endsWith(`---\n\n${custom}`)).toBe(true)
+    expect(body.endsWith(`---\n\n${patched}`)).toBe(true)
     for (const title of ['What changed', 'Verification', 'Docs check']) expect(headingCount(body, title), title).toBe(0)
-    expect(body).toContain('because it has no `## What changed`, `## Verification`, `## Docs check` heading.')
+    expect(body).toContain('follows below, not filled in, because it has no `## What changed`, `## Verification`, `## Docs check` heading. Only its empty `Unit:` line was changed, to `Unit: none`. The crew completes')
     expect(body).toContain('The crew completes its sections ("Notes", "Testing"); `steward upgrade` did not, and does not say this pull request is ready for review.')
-    expect(body).toContain("- Unit: the template's `Unit:` line is left empty: `steward upgrade` names no unit.")
+    expect(body).toContain("- Unit: the template's `Unit:` line was empty, so `steward upgrade` wrote it as `Unit: none`: an upgrade implements no unit.")
     expect(body).toMatch(/### Upgrade: verification\n\n\*\*Verified\*\*/)
     expect(body).toMatch(/ready for review/)
     expect(body).not.toMatch(/(?<!not say (this pull request|it) is )ready for review/)
@@ -1205,8 +1209,30 @@ describe('ST-97/AC-5: no template, an empty one and a custom one', () => {
   it('ST-97/AC-5: a template with a heading repeated is not filled, and the repeat is named', async () => {
     const text = `${STEWARD_PR_TEMPLATE}\n## Verification\n`
     const r = await runUpgrade(['--to', 'v0.2.0'], world({ files: { [TEMPLATE_PATH]: text } }))
-    expect(r.opened.body.endsWith(text)).toBe(true)
+    expect(r.opened.body.endsWith(withUnitNone(text))).toBe(true)
     expect(r.opened.body).toContain('because it has more than one `## Verification` heading.')
+  })
+
+  it('ST-115/AC-1: a template that is not filled keeps its own Unit: text and each line ending, and is said to be as the project has it', async () => {
+    const text = 'Unit: see the ticket\r\n\n## Testing\r\n- [ ] tried it\n'
+    const r = await runUpgrade(['--to', 'v0.2.0'], world({ files: { [TEMPLATE_PATH]: text } }))
+    expect(r.opened.body.endsWith(`---\n\n${text}`)).toBe(true)
+    expect(r.opened.body).toContain('Its text is as the project has it. The crew completes')
+    expect(r.opened.body).not.toContain('was changed, to')
+  })
+
+  it('ST-115/AC-1: only the empty Unit: line of a template that is not filled changes, whatever its line endings', async () => {
+    const r = await runUpgrade(['--to', 'v0.2.0'], world({ files: { [TEMPLATE_PATH]: '# Ours\n\r\nUnit:\r\n\n## Testing\r\n' } }))
+    expect(r.opened.body.endsWith('---\n\n# Ours\n\r\nUnit: none\r\n\n## Testing\r\n')).toBe(true)
+  })
+
+  it('ST-115/AC-1: the note of a filled template says that its empty Unit: line changed, and says so only then', async () => {
+    const sections = '\n\n## What changed\n\n## Verification\n\n## Docs check\n'
+    const changed = "The template's own text is kept, except its empty `Unit:` line, now `Unit: none`: complete"
+    const empty = await runUpgrade(['--to', 'v0.2.0'], world({ files: { [TEMPLATE_PATH]: `Unit:${sections}` } }))
+    expect(empty.opened.body).toContain(changed)
+    const own = await runUpgrade(['--to', 'v0.2.0'], world({ files: { [TEMPLATE_PATH]: `Unit: see the ticket${sections}` } }))
+    expect(own.opened.body).toContain("The template's own text is kept: complete")
   })
 
   it('ST-97/AC-5: a template with no Unit: line gets none', async () => {
@@ -1214,6 +1240,37 @@ describe('ST-97/AC-5: no template, an empty one and a custom one', () => {
     const r = await runUpgrade(['--to', 'v0.2.0'], world({ files: { [TEMPLATE_PATH]: text } }))
     expect(r.opened.body).not.toMatch(/^Unit:/m)
     expect(r.opened.body).toContain('- Unit: the template has no `Unit:` line, and `steward upgrade` added none: it names no unit.')
+  })
+})
+
+describe('ST-115/AC-1: the Unit: line is `none`, not empty', () => {
+  it('ST-115/AC-1: with no template, the line is `Unit: none`', async () => {
+    const r = await runUpgrade(['--to', 'v0.2.0'], world())
+    expect(r.opened.body.startsWith('Unit: none\n')).toBe(true)
+  })
+
+  it("ST-115/AC-1: with a template whose Unit: line is empty, the line is `Unit: none`", async () => {
+    const text = 'Unit:\n\n## What changed\n\n## Verification\n\n## Docs check\n'
+    const r = await runUpgrade(['--to', 'v0.2.0'], world({ files: { [TEMPLATE_PATH]: text } }))
+    expect(r.opened.body.startsWith('Unit: none\n')).toBe(true)
+  })
+
+  it("ST-115/AC-1: with a template whose Unit: line has text of its own, that text is kept", async () => {
+    const text = 'Unit: #42\n\n## What changed\n\n## Verification\n\n## Docs check\n'
+    const r = await runUpgrade(['--to', 'v0.2.0'], world({ files: { [TEMPLATE_PATH]: text } }))
+    expect(r.opened.body.startsWith('Unit: #42\n')).toBe(true)
+  })
+})
+
+describe('ST-115/AC-2: Docs check is a finding, and holds no Crew action required', () => {
+  it('ST-115/AC-2: Docs check states that steward upgrade changed only the files What changed lists, and holds no Crew action required; the crew section holds the confirmation to make', async () => {
+    const r = await runUpgrade(['--to', 'v0.2.0'], world())
+    const docs = section(r.opened.body, 'Docs check')
+    const crew = section(r.opened.body, 'Crew action required')
+    expect(docs).toContain('`steward upgrade` changed only the files **What changed** lists: no documentation changed with this upgrade.')
+    expect(docs).not.toContain('Crew action required')
+    expect(docs).not.toMatch(/confirm whether/)
+    expect(crew).toContain("- Docs: confirm whether the project's documentation must change with this upgrade")
   })
 })
 
