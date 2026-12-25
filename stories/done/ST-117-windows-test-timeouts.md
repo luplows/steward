@@ -16,17 +16,17 @@ broken and verification does not need "passes when run alone" notes.
 
 ## Acceptance criteria
 
-- [ ] **AC-1** — **One wait helper.** The five copies of `until(check, ms = 15_000)`, in
+- [x] **AC-1** — **One wait helper.** The five copies of `until(check, ms = 15_000)`, in
       `scripts/dispatch/coordinator.test.mjs`, `coordinator-scheduler.test.mjs`,
       `review-admission.test.mjs`, `review-admission-write.test.mjs` and `state-file.test.mjs`,
       are replaced by one exported from a shared test-support module, whose default bound is
       60 seconds, set once as a named constant. Its error names what it was waiting for, when the
       caller says, and the bound.
-- [ ] **AC-2** — **One test timeout.** `vitest.config.mjs` sets `testTimeout` and `hookTimeout` to
+- [x] **AC-2** — **One test timeout.** `vitest.config.mjs` sets `testTimeout` and `hookTimeout` to
       a value above AC-1's bound, so that a slow wait fails with the helper's message rather than
       Vitest's. A per-test timeout in a test file that is lower than that value is removed, unless
       the test is about a timeout itself; the removed ones are listed in the pull request.
-- [ ] **AC-3** — **Evidence.** The pull request's Verification gives the results of three full
+- [x] **AC-3** — **Evidence.** The pull request's Verification gives the results of three full
       `npm test` runs on Windows, with their durations, and of `npm run lint`.
 
 ## Out of scope

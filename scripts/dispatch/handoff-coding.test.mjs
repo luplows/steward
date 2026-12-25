@@ -16,9 +16,6 @@ import { fixtureSettings, fixtureUserConfig } from './settings-fixture.mjs'
 const REPO = 'acme/widgets'
 const OTHER = 'acme/gadgets'
 
-// Each activation clones a real repository.
-vi.setConfig({ testTimeout: 60_000 })
-
 // Every test runs in a temporary home and in temporary repositories whose `origin` is a local bare
 // repository, with stand-ins for GitHub, for the coding run and for publication: the real
 // `~/.steward/` is never read or written, no model starts, and nothing reaches GitHub. Git reads a

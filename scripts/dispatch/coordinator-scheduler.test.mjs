@@ -20,6 +20,7 @@ import { ownedCheckoutPath, projectsPath, updateOwnedCheckout } from './project.
 import { interruptRunning, readReviews, reviewEnding, reviewsPath } from './review-admission.mjs'
 import { runRotation } from './rotation.mjs'
 import { fixtureSettings, fixtureUserConfig } from './settings-fixture.mjs'
+import { until } from './test-support.mjs'
 import { userConfigPath } from './user-config.mjs'
 import { runRunway } from '../land/runway.mjs'
 
@@ -41,8 +42,6 @@ const ROOT = path.join(DISPATCH, '..', '..')
 const COORDINATOR = path.join(DISPATCH, 'coordinator.mjs')
 const execFileAsync = promisify(execFile)
 
-vi.setConfig({ testTimeout: 60_000 })
-
 // Every test has a temporary home directory of its own: the real `~/.steward/` is never read or
 // written. Reviews are stand-ins, or the real reviewer with a stand-in session and GitHub, and time
 // is an injected clock, so no test sleeps for an interval.
@@ -58,13 +57,6 @@ const freshHome = () => {
 }
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
-async function until(check, ms = 15_000) {
-  const end = Date.now() + ms
-  while (!check()) {
-    if (Date.now() > end) throw new Error('timed out')
-    await sleep(5)
-  }
-}
 
 const INTERVAL = 15
 const INTERVAL_MS = INTERVAL * 60_000
@@ -956,7 +948,7 @@ describe('ST-61/AC-9: only reviews, whatever a project\'s conventions', () => {
     const coordinator = runCoordinator({ homedir: home, pollMs: 10, now: clock.now, fields: { intervalMinutes: INTERVAL } })
     const scheduling = scheduleReviews({ homedir: home, coordinator, intervalMinutes: INTERVAL, contexts, reviewOptions, now: clock.now, wait: clock.wait })
     running.push({ coordinator, scheduling })
-    await until(() => clock.waits.length > 0, 45_000)
+    await until(() => clock.waits.length > 0)
 
     expect(contexts).not.toHaveBeenCalledWith(INACTIVE)
     expect(hubs[INACTIVE].requests).toEqual([])
@@ -978,7 +970,7 @@ describe('ST-61/AC-9: only reviews, whatever a project\'s conventions', () => {
 
     // A verdict now stands at each head, so a later scan starts no session.
     clock.elapse()
-    await until(() => clock.wait.mock.calls.length === 2, 45_000)
+    await until(() => clock.wait.mock.calls.length === 2)
     expect(sessions).toHaveLength(2)
   })
 

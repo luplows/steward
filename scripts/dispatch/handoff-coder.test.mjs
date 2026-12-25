@@ -1,6 +1,6 @@
 // @vitest-environment node
 
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -12,9 +12,6 @@ import { buildInvocation } from './invocation.mjs'
 import { handoffsPath, main as handoff } from './handoff.mjs'
 import { REFUSALS, RETRYABLE_REFUSALS, executeHandoff, handoffBranch, isRetryableRefusal } from './handoff-coder.mjs'
 import { main as project, ownedCheckoutPath } from './project.mjs'
-
-// Each test builds real repositories and runs a dozen git commands.
-vi.setConfig({ testTimeout: 60_000 })
 
 // Every test runs in a temporary home and temporary repositories whose `origin` is a local bare
 // repository. GitHub, the sessions (Claude and Codex), the usage reads, the user config and the

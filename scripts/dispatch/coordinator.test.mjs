@@ -12,13 +12,11 @@ import { handoffsPath, main as handoffMain, readHandoffs } from './handoff.mjs'
 import { projectsPath } from './project.mjs'
 import { admitReview, readReviews, reviewEnding, reviewsPath } from './review-admission.mjs'
 import { fixtureUserConfig } from './settings-fixture.mjs'
+import { until } from './test-support.mjs'
 import { userConfigPath } from './user-config.mjs'
 
 const DISPATCH = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.join(DISPATCH, '..', '..')
-
-// Detached coordinators start and stop for real in some of these tests.
-vi.setConfig({ testTimeout: 60_000 })
 
 // Every test has a temporary home directory of its own: the real `~/.steward/` is never read or
 // written. Every process a test starts is stopped, or killed, before the test ends.
@@ -43,13 +41,6 @@ const freshHome = () => {
 }
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
-async function until(check, ms = 15_000) {
-  const end = Date.now() + ms
-  while (!check()) {
-    if (Date.now() > end) throw new Error('timed out')
-    await sleep(25)
-  }
-}
 
 /** Runs `steward coordinator <argv>` in `homedir`, collecting its output. */
 async function run(argv, homedir, options = {}) {

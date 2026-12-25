@@ -539,7 +539,7 @@ describe('OQ-48/AC-8: recordBlocked, against a real repository', () => {
       expect(git(repoDir, 'show', 'origin/main:stories/OQ-9-a-story.md')).toContain('blocked: null')
       expect(git(repoDir, 'branch', '--list', branch).trim()).toBe('')
     }
-  }, 30_000)
+  })
 
   it('OQ-48/AC-8: commits nothing when the coder\'s own blocked: is already on the branch', async () => {
     const branch = 'story/OQ-9-c-story'
