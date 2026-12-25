@@ -41,6 +41,15 @@ pull request" section included, except where this file says otherwise.
   configuration, or against any concurrent process, cannot be finished: a review can always find
   one more case, and each fix adds code for the next review to search (crew, 2026-10-30, after
   ST-56's reviews).
+- Write a criterion that guards against a change someone else makes as the check steward makes,
+  not as an outcome: "reads the branch on `origin` just before it pushes, and pushes nothing if it
+  has moved", not "a moved branch pushes nothing". A check can be confirmed in the code. An outcome
+  can be broken by a change made just after the check, so each fix leaves a narrower case for the
+  next review, as the reviews of ST-111's pull request, #206, did.
+- Where a story states its threat model, it also says whether changes the crew makes while steward
+  runs, between one of its steps and the next, are covered. They are out of scope unless a
+  criterion names them. A gap a review finds is closed in the story, not by asking the review to
+  let it pass (crew, 2026-12-10, after #206's reviews).
 - A criterion promising what is left after a failure, such as a file left as it was, names what
   makes that true, such as a write to a temporary file and a rename over the target. Otherwise the
   story and the code can each be read as right, and a review finds the difference (crew, 2026-11-03,
