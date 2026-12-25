@@ -34,9 +34,11 @@
  * unattended landing may consider (ST-83), and asks the pilot, `landPullRequest`, to land each one
  * in unattended `once` mode (ST-84), after rechecking it. The pilot and the runway decide; a stop
  * lets an attempt already admitted finish. After each pass of those it admits at most one approved
- * coding handoff (`steward handoff`, ST-93), the oldest eligible, and waits for its coding and its
- * pull request (`handoff-coding.mjs`) before it looks at anything else, so a long coding session
- * delays the scans that come due meanwhile. A stop lets that bounded work finish too, and leaves
+ * coding handoff (`steward handoff`, ST-93), the oldest eligible, and starts its coding and its
+ * pull request (`handoff-coding.mjs`) beside the scans, review turns and landing attempts of every
+ * later pass, never waiting for it there, so a long coding session delays none of them (ST-85); at
+ * most one coding turn runs at a time, admitted only when none is already running. A stop admits no
+ * new review or coding turn, and waits for a running one of each to finish, and leaves
  * the handoffs not yet admitted pending for the next start.
  *
  * `start` reads the scan interval, `coordinator.scanIntervalMinutes`, and the optional landing scan
@@ -421,8 +423,8 @@ function statusLines({ intervalMinutes, landingScanIntervalMinutes, nextScanAt, 
   if (nextLandingScanAt) lines.push(`Next landing scan: ${nextLandingScanAt}.`)
   if (active) lines.push(`Reviewing: ${pull(active)}.`)
   if (landingActive) lines.push(`Landing: ${pull(landingActive)}.`)
-  if (codingActive) lines.push(`Coding: ${codingActive.handoffId} of ${codingActive.repo}, on branch ${codingActive.branch}, since ${codingActive.admittedAt}. No scan runs until it ends.`)
-  if (fixActive) lines.push(`Fixing: ${fixActive.repo} pull request #${fixActive.pr.number} of ${fixActive.handoffId}, round ${fixActive.round} (${fixActive.roundsRemaining} after it), blocked at head ${fixActive.headSha}, since ${fixActive.admittedAt}. No scan runs until it ends.`)
+  if (codingActive) lines.push(`Coding: ${codingActive.handoffId} of ${codingActive.repo}, on branch ${codingActive.branch}, since ${codingActive.admittedAt}.`)
+  if (fixActive) lines.push(`Fixing: ${fixActive.repo} pull request #${fixActive.pr.number} of ${fixActive.handoffId}, round ${fixActive.round} (${fixActive.roundsRemaining} after it), blocked at head ${fixActive.headSha}, since ${fixActive.admittedAt}.`)
   if (landingCandidates?.length > 0) {
     lines.push('Landing candidates found by the latest landing scan:')
     for (const candidate of landingCandidates) lines.push(`  ${pull(candidate)}`)

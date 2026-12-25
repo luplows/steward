@@ -58,6 +58,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { coderLineNames, firstWithUsage, withCoderLine } from './choices.mjs'
+import { withCheckoutLock } from './checkout-lock.mjs'
 import { readCodexUsage, spawnCodexCoder } from './codex.mjs'
 import { coderEnv } from './coder-env.mjs'
 import { buildGetPullRequestState, createContext, createPullRequest, parsePullRequestState, replacePullRequest } from './github.mjs'
@@ -84,13 +85,14 @@ export const BASE = 'main'
 const NULL_DEVICE = process.platform === 'win32' ? 'NUL' : '/dev/null'
 const HOOKS_OFF = ['-c', `core.hooksPath=${NULL_DEVICE}`]
 
+/** ST-85/AC-3: no two calls on one repository run at once, from its checkout or a worktree of it. */
 export async function git(cwd, args, { env } = {}) {
-  const { stdout } = await execFileAsync('git', ['-c', 'core.quotepath=off', ...args], {
+  const { stdout } = await withCheckoutLock(cwd, () => execFileAsync('git', ['-c', 'core.quotepath=off', ...args], {
     cwd,
     ...(env !== undefined && { env: { ...process.env, ...env } }),
     maxBuffer: 64 * 1024 * 1024,
     windowsHide: true,
-  })
+  }))
   return stdout
 }
 

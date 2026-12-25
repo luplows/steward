@@ -14,6 +14,7 @@
  */
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
+import { withCheckoutLock } from './checkout-lock.mjs'
 
 const execFileAsync = promisify(execFile)
 
@@ -156,11 +157,11 @@ export function validateRules(rulesFile, text) {
 export async function readRules({ repoDir, base, rulesFile }) {
   let text
   try {
-    const { stdout } = await execFileAsync('git', ['show', `${REMOTE}/${base}:${rulesFile}`], {
+    const { stdout } = await withCheckoutLock(repoDir, () => execFileAsync('git', ['show', `${REMOTE}/${base}:${rulesFile}`], {
       cwd: repoDir,
       maxBuffer: 64 * 1024 * 1024,
       windowsHide: true,
-    })
+    }))
     text = stdout
   } catch (err) {
     const detail = String(err.stderr || err.message).trim()

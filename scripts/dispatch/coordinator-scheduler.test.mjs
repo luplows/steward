@@ -2,7 +2,7 @@
 
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { execFile, execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -974,6 +974,87 @@ describe('ST-61/AC-9: only reviews, whatever a project\'s conventions', () => {
     expect(sessions).toHaveLength(2)
   })
 
+  it('ST-85/AC-3, AC-7: the Git commands of a real review and of a coding turn on one owned checkout, running together, never overlap', async () => {
+    // `coder.mjs` is a stand-in in this file; its real `git` and `pushBranch` are what a turn runs.
+    const { git: coderGit, pushBranch } = await vi.importActual('./coder.mjs')
+    const root = path.join(base, `origins-${++counter}`)
+    mkdirSync(root)
+    const home = freshHome()
+    const { bare, head } = origin(root, FILES, { unitLinks: ['file'] })
+    const owned = ownedCheckoutPath(home, FILES)
+    mkdirSync(path.dirname(owned), { recursive: true })
+    git(root, 'clone', '-q', '--no-checkout', '--branch', 'main', '--single-branch', bare, owned)
+    writeProjects(home, [FILES])
+    const hub = github(FILES, {
+      number: 2, head: { sha: head, ref: 'change' }, base: { ref: 'main' }, state: 'open', author_association: 'OWNER', draft: false, labels: [], body: 'Unit: work/requirement.md',
+    })
+
+    // The coding turn repeats its Git steps until the review has ended, and the review starts only
+    // once the turn is running, so the two are at work together.
+    let coding = false, reviewed = false, rounds = 0
+    const turn = async ({ admit }) => {
+      const work = admit(async () => {
+        while (!reviewed) {
+          const branch = `handoff/H-${++rounds}`
+          const tree = path.join(root, `coder-${rounds}`)
+          await coderGit(owned, ['fetch', 'origin', 'main'])
+          coding = true
+          const baseSha = (await coderGit(owned, ['rev-parse', 'origin/main'])).trim()
+          await coderGit(owned, ['worktree', 'add', '--no-track', '-b', branch, tree, baseSha])
+          await coderGit(tree, ['-c', 'user.name=crew', '-c', 'user.email=crew@example.com', 'commit', '-q', '--allow-empty', '-m', 'coded'])
+          expect(await pushBranch({ cwd: tree, branch, baseSha })).toMatchObject({ status: 'pushed' })
+          await coderGit(owned, ['worktree', 'remove', '--force', tree])
+        }
+        return { status: 'none' }
+      })
+      return work
+    }
+    const run = async () => ({ pid: 1, record: {
+      role: 'reviewer', exitCode: 0, signal: null, stoppedFor: null,
+      stdout: JSON.stringify({ type: 'result', subtype: 'success', is_error: false, stop_reason: 'end_turn', result: JSON.stringify({ head, verdict: 'pass', summary: 'Read.', findings: [], sections: [{ name: 'Client policy', applied: true }] }) }),
+    } })
+    const reviewOptions = {
+      baseEnv: {}, userConfig: async () => fixtureUserConfig(), usage: async () => UNDER, scratchRoot: root,
+      sessionOptions: { run, executable: 'stand-in', timeoutMs: 4567, stallMs: 3456, maxBudgetUsd: 1.25 },
+    }
+
+    const traces = path.join(root, 'traces')
+    mkdirSync(traces)
+    vi.stubEnv('GIT_TRACE2_EVENT', traces)
+    try {
+      const clock = controllableClock()
+      const coordinator = runCoordinator({ homedir: home, pollMs: 10, now: clock.now, fields: { intervalMinutes: INTERVAL } })
+      let scans = 0
+      const listCandidates = async () => (++scans === 1 ? [] : [eligible(FILES, 2, head)])
+      const scheduling = scheduleReviews({
+        homedir: home, coordinator, intervalMinutes: INTERVAL, contexts: () => hub.contexts, listCandidates, reviewOptions, coding: { turn }, now: clock.now, wait: clock.wait,
+      })
+      running.push({ coordinator, scheduling })
+      await until(() => coding && clock.waits.length > 0)
+      clock.elapse()
+      await until(() => readReviews(reviewsPath(home))[0]?.result !== undefined).finally(() => { reviewed = true })
+      expect(readReviews(reviewsPath(home))[0].result.status).toBe('recorded')
+      await until(() => readRecord(coordinatorPath(home)).codingProblem === null)
+    } finally {
+      reviewed = true
+      vi.unstubAllEnvs()
+    }
+
+    // Each Git process writes one file of events; one that another Git process started has a `/` in
+    // its session ID, and belongs to the command that started it.
+    const commands = readdirSync(traces).map((name) => {
+      const events = readFileSync(path.join(traces, name), 'utf8').trim().split('\n').map((line) => JSON.parse(line))
+      const started = events.find(({ event }) => event === 'start')
+      return { sid: started.sid, argv: started.argv.join(' '), from: started.time, to: events.at(-1).time }
+    }).filter(({ sid }) => !sid.includes('/')).sort((a, b) => (a.from < b.from ? -1 : 1))
+    const at = (part) => commands.findIndex(({ argv }) => argv.includes(part))
+    // The review ran amid the turn's commands: a coding command came before and after it.
+    expect(at('fetch --prune')).toBeGreaterThan(at('fetch origin main'))
+    expect(commands.findLastIndex(({ argv }) => argv.includes('handoff/H-'))).toBeGreaterThan(at('worktree add --detach'))
+    const overlapping = commands.slice(1).flatMap((command, i) => (command.from < commands[i].to ? [[commands[i].argv, command.argv]] : []))
+    expect(overlapping).toEqual([])
+  })
+
   it('the owned checkout is brought to origin\'s main for a turn, not left where activation put it', async () => {
     const root = path.join(base, `origins-${++counter}`)
     mkdirSync(root)
@@ -1851,46 +1932,93 @@ describe('ST-93: the coordinator codes one approved handoff at a time, after wha
     expect(turnsOf(h)).toBe(2)
   })
 
-  it('ST-93/AC-1: a handoff carried to an ending is followed by another turn at once, until none is left, and only then does the scheduler wait', async () => {
+  it('ST-85/AC-2: a coding turn runs at most once per pass; an ending that could start another waits for the next scan', async () => {
     const answers = [done, { ...done, status: 'stopped' }, { ...done, status: 'held' }, { status: 'none' }]
     const h = coded(async () => answers.shift(), { repos: [A] })
     await idle(h)
+    expect(turnsOf(h)).toBe(1)
+    expect(recordOf(h).lastCoding).toMatchObject({ repo: A, handoffId: 'H-1', status: 'completed' })
+    await nextScan(h, 2)
+    expect(turnsOf(h)).toBe(2)
+    expect(recordOf(h).lastCoding).toMatchObject({ status: 'stopped' })
+    await nextScan(h, 3)
+    expect(turnsOf(h)).toBe(3)
+    expect(recordOf(h).lastCoding).toMatchObject({ status: 'held' })
+    await nextScan(h, 4)
     expect(turnsOf(h)).toBe(4)
-    expect(h.clock.wait).toHaveBeenCalledTimes(1)
-    expect(recordOf(h).lastCoding).toMatchObject({ repo: A, handoffId: 'H-1', status: 'held' })
   })
 
-  it('ST-93/AC-1: a long coding session delays a scan that comes due meanwhile, which runs before the next turn', async () => {
+  it('ST-85/AC-1: a long coding session does not delay a scan that comes due while it runs, and admits no second turn until it ends', async () => {
     const long = gate()
-    const scansAtTurn = []
+    let ended = 0
     const h = coded(async () => {
-      scansAtTurn.push(h.listCandidates.mock.calls.length)
-      if (scansAtTurn.length === 1) await long.held
-      return scansAtTurn.length === 1 ? done : { status: 'none' }
+      await long.held
+      ended += 1
+      return done
     }, { repos: [A] })
-    await until(() => turnsOf(h) === 1)
-    h.clock.advance(INTERVAL_MS * 3)
-    await sleep(50)
+    await idle(h)
+    expect(turnsOf(h)).toBe(1)
     expect(h.listCandidates).toHaveBeenCalledTimes(1)
+    await nextScan(h, 2)
+    expect(h.listCandidates).toHaveBeenCalledTimes(2)
     expect(turnsOf(h)).toBe(1)
     long.release()
-    await idle(h)
-    expect(scansAtTurn).toEqual([1, 2])
+    await until(() => ended === 1)
+    await nextScan(h, 3)
+    expect(turnsOf(h)).toBe(2)
   })
 
-  it('ST-93/AC-1: a turn runs one at a time, however many passes', async () => {
+  it('ST-85/AC-1, AC-7: a landing attempt runs while a coding turn is held', async () => {
+    const long = gate()
+    const landed = []
+    const home = freshHome()
+    const listings = {}
+    const h = coded(async () => { await long.held; return done }, {
+      home, repos: [A], listings,
+      readSettings: async () => fixtureSettings({ repo: A, land: true }),
+      landing: { attempt: { land: async ({ number }) => { landed.push(number); return MERGED(number) }, readPull: async () => ({ state: 'open', headSha: HEAD }) } },
+    })
+    await idle(h)
+    expect(turnsOf(h)).toBe(1)
+    expect(landed).toEqual([])
+    listings[A] = [{ ...eligible(A, 7), status: 'already-reviewed' }]
+    await nextScan(h, 2)
+    expect(landed).toEqual([7])
+    expect(recordOf(h).lastLanding).toMatchObject({ repo: A, number: 7, status: 'merged' })
+    // The turn is still the first one, and has not ended.
+    expect(turnsOf(h)).toBe(1)
+    expect(recordOf(h).lastCoding).toBeUndefined()
+    long.release()
+    await until(() => recordOf(h).lastCoding?.status === 'completed')
+  })
+
+  it('ST-85/AC-2: however many passes find it eligible, only one coding turn runs at a time', async () => {
     let open = 0
     let most = 0
+    let ended = 0
+    const gates = [gate(), gate(), gate()]
+    let call = 0
     const h = coded(async () => {
+      const g = gates[call]
+      call += 1
       open += 1
       most = Math.max(most, open)
-      await sleep(5)
+      await g.held
       open -= 1
-      return turnsOf(h) % 2 === 0 ? { status: 'none' } : done
+      ended += 1
+      return { status: 'none' }
     }, { repos: [A] })
     await idle(h)
+    expect(turnsOf(h)).toBe(1)
     await nextScan(h, 2)
-    expect(turnsOf(h)).toBeGreaterThan(2)
+    await nextScan(h, 3)
+    // The first turn has not ended, so later passes admitted no other.
+    expect(turnsOf(h)).toBe(1)
+    expect(most).toBe(1)
+    gates[0].release()
+    await until(() => ended === 1)
+    await nextScan(h, 4)
+    expect(turnsOf(h)).toBe(2)
     expect(most).toBe(1)
   })
 
@@ -1984,7 +2112,7 @@ describe('ST-93: the coordinator codes one approved handoff at a time, after wha
       return Object.assign(h, { exec })
     }
 
-    it('ST-93/AC-1, ST-93/AC-8: handoffs of different repositories are coded oldest first, one at a time', async () => {
+    it('ST-85/AC-2, ST-93/AC-8: handoffs of different repositories are coded oldest first, one per pass', async () => {
       let open = 0
       let most = 0
       const h = real({
@@ -1998,6 +2126,11 @@ describe('ST-93: the coordinator codes one approved handoff at a time, after wha
         },
       })
       await idle(h)
+      await until(() => h.exec.mock.calls.length === 1 && readRaw(h.home).find((x) => x.id === 'H-1').status === 'completed')
+      await nextScan(h, 2)
+      await until(() => h.exec.mock.calls.length === 2 && readRaw(h.home).find((x) => x.id === 'H-2').status === 'completed')
+      await nextScan(h, 3)
+      await until(() => h.exec.mock.calls.length === 3 && readRaw(h.home).find((x) => x.id === 'H-3').status === 'completed')
       expect(h.exec.mock.calls.map(([args]) => args.handoffId)).toEqual(['H-1', 'H-2', 'H-3'])
       expect(most).toBe(1)
       expect(readRaw(h.home).map((x) => x.status)).toEqual(['completed', 'completed', 'completed'])
@@ -2005,18 +2138,74 @@ describe('ST-93: the coordinator codes one approved handoff at a time, after wha
       expect(recordOf(h).codingActive).toBe(null)
     })
 
-    it('ST-93/AC-6: while a handoff is coded the coordinator reports it, and shows no next scan', async () => {
+    it('ST-85/AC-1, ST-85/AC-5, ST-93/AC-6: while a handoff is coded the coordinator reports it beside a next scan that still runs on time', async () => {
       const long = gate()
       const h = real({ handoffs: [handoffRecord({ order: 1, repo: A })], execute: async (args, home) => { await long.held; return pushed(home, args) } })
       await until(() => recordOf(h)?.codingActive)
       expect(recordOf(h).codingActive).toMatchObject({ repo: A, handoffId: 'H-1', branch: 'handoff/H-1-docs-unit-1-md', admissionId: expect.any(String), admittedAt: expect.any(String) })
-      expect(recordOf(h).nextScanAt).toBe(null)
+      expect(recordOf(h).nextScanAt).toBe(new Date(h.clock.now().getTime() + INTERVAL_MS).toISOString())
       const lines = (await command(['status'], h.home)).out
       expect(lines).toContain('Coding: H-1 of crew/alpha, on branch handoff/H-1-docs-unit-1-md')
       expect(lines).toContain('Coding running: H-1, file docs/unit-1.md of crew/alpha, version 1.')
+      // A scan due while the coding turn is held still runs, beside it (ST-85/AC-1).
+      await nextScan(h, 2)
+      expect(recordOf(h).codingActive).toMatchObject({ repo: A, handoffId: 'H-1' })
       long.release()
-      await idle(h)
-      expect(recordOf(h).codingActive).toBe(null)
+      await until(() => recordOf(h).codingActive === null)
+    })
+
+    it('ST-85/AC-5: status shows a held review and a held coding session at the same time', async () => {
+      const heldCoding = gate()
+      const heldReview = gate()
+      let currentReply = () => ({ status: 'recorded', sessions: 1 })
+      const h = real({
+        handoffs: [handoffRecord({ order: 1, repo: A })],
+        execute: async (args, home) => { await heldCoding.held; return pushed(home, args) },
+        listings: { [B]: [eligible(B, 1)] },
+        reply: (...args) => currentReply(...args),
+      })
+      // Pass 1: B#1 is reviewed at once, and H-1's coding turn is admitted and held.
+      await until(() => recordOf(h)?.codingActive)
+      // Pass 2: a new head is eligible, and its review is held while the coding turn still runs.
+      h.listings[B] = [eligible(B, 2)]
+      currentReply = async () => { await heldReview.held; return { status: 'recorded', sessions: 1 } }
+      // Pass 2's review holds, so it never reaches its own `wait`; polling for both fields running
+      // at once, rather than `nextScan`, is how the test sees them together.
+      h.clock.elapse()
+      await until(() => recordOf(h)?.active && recordOf(h)?.codingActive)
+      const lines = (await command(['status'], h.home)).out
+      expect(lines).toContain(`Reviewing: ${B} pull request #2, head ${HEAD}.`)
+      expect(lines).toContain('Coding: H-1 of crew/alpha, on branch handoff/H-1-docs-unit-1-md')
+      heldReview.release()
+      heldCoding.release()
+      await until(() => recordOf(h)?.active === null && recordOf(h)?.codingActive === null)
+    })
+
+    it('ST-85/AC-4, AC-7: a graceful stop exits only once both a held review and a held coding turn have ended', async () => {
+      const heldCoding = gate()
+      const heldReview = gate()
+      let currentReply = () => ({ status: 'recorded', sessions: 1 })
+      const h = real({
+        handoffs: [handoffRecord({ order: 1, repo: A })],
+        execute: async (args, home) => { await heldCoding.held; return pushed(home, args) },
+        listings: { [B]: [eligible(B, 1)] },
+        reply: (...args) => currentReply(...args),
+      })
+      await until(() => recordOf(h)?.codingActive)
+      h.listings[B] = [eligible(B, 2)]
+      currentReply = async () => { await heldReview.held; return { status: 'recorded', sessions: 1 } }
+      h.clock.elapse()
+      await until(() => recordOf(h)?.active && recordOf(h)?.codingActive)
+      writeFileSync(stopRequestPath(h.home), 'stop\n')
+      await until(() => recordOf(h)?.state === 'stopping')
+      heldReview.release()
+      await sleep(50)
+      expect(existsSync(coordinatorPath(h.home))).toBe(true)
+      heldCoding.release()
+      expect(await h.coordinator.done).toBe(null)
+      await h.scheduling
+      expect(existsSync(coordinatorPath(h.home))).toBe(false)
+      expect(readRaw(h.home)[0].status).toBe('completed')
     })
 
     it('ST-93/AC-7: after a stop is acknowledged, the coding in progress is finished and recorded, and no other handoff is admitted', async () => {

@@ -222,9 +222,9 @@ Built (ST-83, ST-84; crew, 2026-11-07): the coordinator discovers landing candid
 explicitly activated projects, independently of whether it reviewed the PR, only where
 `land: true` is set on the project's `main`. Landing discovery shares the review
 `scanIntervalMinutes` by default. An optional per-user `landingScanIntervalMinutes` gives landing
-a separate due interval. The sequential coordinator can delay either scan while admitted work
-runs; these are due intervals, not independent worker clocks. ST-85 is to lift that limitation for
-a coding turn only: a review or a landing attempt will still delay a scan that falls due during it.
+a separate due interval. A review turn or a landing attempt still delays either scan while it
+runs; these are due intervals, not independent worker clocks. A coding turn does not: it
+runs beside both scans, so a coding session delays neither.
 
 After a scan's review turns the coordinator takes that scan's landing candidates one at a time. Just
 before each it checks that the project is still activated, that its current `main` has `land`
@@ -260,18 +260,25 @@ dispatch is reported as `threw`, which does not say whether a landing request wa
 admits no more attempts and lets the admitted one finish. The coordinator keeps nothing of an
 attempt beyond that record, so a later scan, or a restarted coordinator, may try a still-eligible
 head again, after the same checks; there is no durable exactly-once ledger. Its own attempts never
-overlap, because it runs one piece of admitted work at a time; manual commands are not coordinated.
-The runway's checks remain authoritative. Installation or activation never authorizes landing by
-itself.
+overlap, because landing attempts and review turns run one after another; only a coding turn runs
+beside them. Manual commands are not coordinated. The runway's checks remain authoritative.
+Installation or activation never authorizes landing by itself.
 
-**Planned (ST-85)** (crew, 2026-12-11) A coding turn, a handoff or a fix, runs beside scans, reviews
-and landing attempts, so a coding session delays none of them. At most one coder and one review run
-at once, landing attempts run one at a time, and no setting changes these numbers. A review or a
-landing attempt still delays a scan that falls due during it. The coordinator's own git commands in
-a project's checkout run one at a time; nothing new is recorded, and work held back is looked at
-again at a later pass. This replaces the crew's draft of 2026-11-07, which would have separated
-scans from all admitted work. The options considered were capacity settings, and deferring it past
-0.5.0.
+(crew, 2026-12-11) A coding turn, a handoff or a fix, runs beside scans, reviews
+and landing attempts, so a coding session delays none of them: it is started, not waited for, at the
+point in a pass where the coordinator would otherwise take one, and the pass goes on to its due
+scans at their own times. At most one coder and one review run at once, landing attempts run one at
+a time, and no setting changes these numbers; a coding turn is admitted only when none is already
+running, and a handoff eligible at a pass that admits none is looked at again only at a later pass,
+never on a wake-up when the running one ends. A review or a landing attempt still delays a scan that
+falls due during it. The coordinator's own Git commands in a project's owned checkout -- the update
+to `main`, a worktree's creation or removal, a fetch and a push, from the checkout or from a
+worktree of it -- run one at a time (`checkout-lock.mjs`), whatever else runs beside them; a command
+a coder or reviewer session runs in its own worktree is not covered. A graceful stop admits no new
+review or coding turn and waits for a running one of each to finish. Nothing new is recorded:
+`start` recovers an interrupted admission or review exactly as it did before. This replaces the
+crew's draft of 2026-11-07, which would have separated scans from all admitted work. The options
+considered were capacity settings, and deferring it past 0.5.0.
 
 ## Principles
 
@@ -752,11 +759,11 @@ what they read: a change made while they run is not detected before the claim
 leaves completed work in a draft PR and reports the difference; it does not
 automatically recode the newer unit.
 
-The existing coordinator remains sequential: service currently due review and landing under their
-present rules, admit one oldest eligible coding handoff, wait for bounded coding and PR publication,
-then reconsider all work. The wait is the whole coding session, so a long session delays any scan,
-review or landing that falls due meanwhile, until it ends; that is accepted for this slice, and
-ST-85 is what separates them. It stores the coding admission, with a unique identity, before any
+In each pass the coordinator services currently due review and landing under their present rules,
+then admits one oldest eligible coding handoff, if no coding turn is running, and starts its bounded
+coding and PR publication without waiting for them ("Unattended landing and concurrency"). As first
+built it waited for the whole coding session, which delayed any scan, review or landing that fell
+due meanwhile. It stores the coding admission, with a unique identity, before any
 side effect: in one write the handoff's own record becomes `admitted` and gains the admission (its
 ID, the handoff, the approved revision, the repository, the intended branch and the time), so a
 handoff and its admission cannot disagree. Every writer of the handoff records (the commands,
@@ -795,11 +802,11 @@ admits, reviews or lands (crew, 2026-11-25, after the 0.3.0 release review's sta
 finished entries; its own file and the later head, crew, 2026-11-26). Surviving evidence and a
 specific crew action are shown in `coordinator status` and `handoff list`, without dedicated
 notifications, whether or not a coordinator is running. No general concurrent scheduler, automatic
-fixer or exceptional process reconciliation is required for this initial slice. Of these, ST-85
-takes only running a coding turn beside the rest, and the fixer has since been built. Considered but
-not chosen for 0.3: automatic selection from the ready story queue, reapproval moving to the back of
-FIFO, mandatory historical-snapshot review, active change monitoring, automatic restart retries, and
-separate alert infrastructure.
+fixer or exceptional process reconciliation is required for this initial slice. Of these, only
+running a coding turn beside the rest, and the fixer, have since been built.
+Considered but not chosen for 0.3: automatic selection from the ready story queue, reapproval moving
+to the back of FIFO, mandatory historical-snapshot review, active change monitoring, automatic
+restart retries, and separate alert infrastructure.
 
 **The coordinator fixes a blocked handoff's pull request, a bounded number of times** (crew,
 2026-12-08; built by ST-111, `scripts/dispatch/handoff-fix.mjs`). When the pull request a completed

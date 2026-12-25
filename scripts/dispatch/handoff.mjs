@@ -53,6 +53,7 @@ import { closeSync, existsSync, mkdirSync, openSync, readFileSync, realpathSync,
 import { homedir as osHomedir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { withCheckoutLock } from './checkout-lock.mjs'
 import { git } from './init.mjs'
 import { createContext, getIssue } from './github.mjs'
 import { ownedCheckoutPath, readProjects, projectsPath, updateOwnedCheckout } from './project.mjs'
@@ -487,7 +488,9 @@ async function readSource(repo, source, { homedir, createContext: makeContext })
     }
     const read = await readUnit({ type: 'file', target: source.path }, { repoDir: owned, base: 'main', ctx: null })
     if (!read.read) return { ok: false, reason: read.reason }
-    return { ok: true, text: read.text, provenance: { commit: git(owned, ['rev-parse', 'refs/remotes/origin/main']) } }
+    // ST-85/AC-3: selection and execution read a source here in the coordinator, beside a review.
+    const commit = await withCheckoutLock(owned, () => git(owned, ['rev-parse', 'refs/remotes/origin/main']))
+    return { ok: true, text: read.text, provenance: { commit } }
   }
   let issue
   try {
