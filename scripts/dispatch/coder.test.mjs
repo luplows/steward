@@ -17,9 +17,6 @@ import { buildInvocation } from './invocation.mjs'
 import { createContext } from './github.mjs'
 import { pickStory } from './loop.mjs'
 
-// Each test builds a real origin and clones and runs a dozen git commands.
-vi.setConfig({ testTimeout: 60_000 })
-
 const here = path.dirname(fileURLToPath(import.meta.url))
 const SOURCE = readFileSync(path.join(here, 'coder.mjs'), 'utf8')
 const TEMPLATE = readFileSync(path.join(here, '..', '..', '.claude', 'prompts', 'coder.md'), 'utf8')

@@ -63,7 +63,7 @@ beforeAll(() => {
   git(seed, 'add', '.')
   git(seed, 'commit', '-qm', 'new head')
   newerHead = git(seed, 'rev-parse', 'HEAD')
-}, 30_000)
+})
 afterAll(() => {
   const resolved = path.resolve(root)
   if (!resolved.startsWith(path.resolve(tmpdir()) + path.sep)) throw new Error('unexpected fixture root')
@@ -239,7 +239,7 @@ describe('ST-59 review-only work', () => {
     expect(result).not.toHaveProperty('eligibilityStatus')
     expect(s.calls).toHaveLength(1)
     expect(g.posted).toEqual([])
-  }, 30_000)
+  })
 
   for (const unitType of ['issue', 'file']) for (const land of [true, false]) {
     it(`ST-59/AC-3, AC-4, AC-5, AC-6: ${unitType} units, land=${land}, review one valid head with client policy`, async () => {
@@ -258,7 +258,7 @@ describe('ST-59 review-only work', () => {
       expect(g.requests.filter((r) => r.startsWith('POST '))).toEqual([`POST /repos/${REPO}/issues/1/comments`])
       expect(g.requests.some((r) => /\/pulls\/3$/.test(r))).toBe(false)
       expect(g.requests.some((r) => /dispatches|statuses|merges|commits/.test(r))).toBe(false)
-    }, 30_000)
+    })
   }
 
   it('ST-59/AC-3, AC-6: a supported release base uses the same reviewer checkout and gate', async () => {
@@ -273,7 +273,7 @@ describe('ST-59 review-only work', () => {
       status: 'recorded', headSha: head, sessions: 1,
     })
     expect(s.calls).toHaveLength(1)
-  }, 30_000)
+  })
 
   it('ST-59/AC-3: the existing malformed-result retry stays within one PR/head', async () => {
     const g = github([pr(1), pr(2)]), [candidate] = await listReviewCandidates(g)
@@ -288,7 +288,7 @@ describe('ST-59 review-only work', () => {
     for (const call of s.calls) expect(call.args).toEqual(expect.arrayContaining(['--max-budget-usd', '1.25']))
     expect(g.posted).toEqual([])
     expect(g.requests.some((r) => /\/pulls\/2$/.test(r))).toBe(false)
-  }, 30_000)
+  })
 
   it('ST-59/AC-3: existing usage refusal starts no model and returns its actual head', async () => {
     const g = github([pr(1)]), [candidate] = await listReviewCandidates(g), s = session()
@@ -298,7 +298,7 @@ describe('ST-59 review-only work', () => {
     expect(result).toMatchObject({ status: 'over-usage', headSha: head, resetsAt: 'later' })
     expect(s.calls).toEqual([])
     expect(g.posted).toEqual([])
-  }, 30_000)
+  })
 
   it('ST-59/AC-2: the existing pre-post head recheck still refuses a stale verdict', async () => {
     const p = pr(1), g = github([p]), [candidate] = await listReviewCandidates(g)
@@ -310,7 +310,7 @@ describe('ST-59 review-only work', () => {
     expect(result).toMatchObject({ status: 'head-moved', headSha: 'b'.repeat(40) })
     expect(s.calls).toHaveLength(1)
     expect(g.posted).toEqual([])
-  }, 30_000)
+  })
 
   it('ST-59/AC-2: an absent expected SHA cannot turn automatic work into manual review', async () => {
     const g = github([pr(1)]), s = session()
@@ -344,7 +344,7 @@ describe('ST-59 review-only work', () => {
       } finally {
         vi.unstubAllEnvs()
       }
-    }, 30_000)
+    })
   }
 
   it('ST-59/AC-6: the bounded-review design marker is resolved', () => {

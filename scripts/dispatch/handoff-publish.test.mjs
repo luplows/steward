@@ -1,6 +1,6 @@
 // @vitest-environment node
 
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -16,9 +16,6 @@ import { findUnitLink } from './unit.mjs'
 
 const REPO = 'acme/widgets'
 const PLAN = 'docs/plan.md'
-
-// Each activation clones a real repository.
-vi.setConfig({ testTimeout: 60_000 })
 
 // Every test runs in a temporary home and in temporary repositories whose `origin` is a local bare
 // repository, with a stand-in for GitHub that answers an Issue from a table and records each

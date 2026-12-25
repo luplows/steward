@@ -22,9 +22,6 @@ vi.mock('node:fs', async (importOriginal) => {
 })
 const actual = await vi.importActual('node:fs')
 
-// Each activation clones a real repository.
-vi.setConfig({ testTimeout: 60_000 })
-
 // Every test runs in temporary repositories whose `origin` is a local bare repository, reached
 // through the URL mapping only tests pass, with a temporary home directory: the real
 // `~/.steward/` is never read or written, and nothing reaches GitHub. Git reads a global config of

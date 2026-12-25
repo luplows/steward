@@ -15,7 +15,6 @@ const git = (cwd, ...args) => execFileSync(
 ).trim()
 
 const SCRIPT = path.join(path.dirname(fileURLToPath(import.meta.url)), 'attribution-check.mjs')
-const TEST_TIMEOUT = 30_000
 const TRAILER = 'Co-Authored-By: Some Model <noreply@example.com>'
 
 let repo
@@ -69,7 +68,7 @@ describe('attribution check', () => {
   it('ST-100/AC-3: a clean range passes', async () => {
     const { base, head } = branch('clean', ['one', 'two\n\nA body.\n\nCoder: model=x'])
     expect(await checkAttribution({ cwd: repo, base, head, body: 'Fine.' })).toEqual({ ok: true })
-  }, TEST_TIMEOUT)
+  })
 
   it('ST-100/AC-3: a trailer in one commit of several fails, naming that commit', async () => {
     const { base, head } = branch('one-bad', ['one', `two\n\nWhat it does.\n\n${TRAILER}`, 'three'])
@@ -78,7 +77,7 @@ describe('attribution check', () => {
     expect(result.ok).toBe(false)
     expect(result.findings).toHaveLength(1)
     expect(result.findings[0]).toContain(bad.slice(0, 12))
-  }, TEST_TIMEOUT)
+  })
 
   it('ST-100/AC-3: a trailer in a merge commit\'s own message fails', async () => {
     const { base } = branch('merge-bad', ['one'])
@@ -91,7 +90,7 @@ describe('attribution check', () => {
     expect(result.ok).toBe(false)
     expect(result.findings).toHaveLength(1)
     expect(result.findings[0]).toContain(head.slice(0, 12))
-  }, TEST_TIMEOUT)
+  })
 
   it('ST-100/AC-3: a commit already in the base is not checked', async () => {
     git(repo, 'checkout', '-q', 'main')
@@ -100,7 +99,7 @@ describe('attribution check', () => {
     expect(base).toBe(old)
     expect(await checkAttribution({ cwd: repo, base, head, body: '' })).toEqual({ ok: true })
     git(repo, 'checkout', '-q', 'main')
-  }, TEST_TIMEOUT)
+  })
 
   it('ST-100/AC-3: a body with a "Generated with" line fails, and one without passes', async () => {
     const { base, head } = branch('body', ['one'])
@@ -116,13 +115,13 @@ describe('attribution check', () => {
       expect(result.findings).toHaveLength(1)
       expect(result.findings[0]).toContain('line 5')
     }
-  }, TEST_TIMEOUT)
+  })
 
   it('ST-100/AC-3: the Coder: line is not a finding', async () => {
     const { base, head } = branch('coder', ['one\n\nCoder: model=claude-sonnet-5'])
     const body = 'Unit: stories/x.md\n\nCoder: model=claude-sonnet-5 effort=high\n'
     expect(await checkAttribution({ cwd: repo, base, head, body })).toEqual({ ok: true })
-  }, TEST_TIMEOUT)
+  })
 
   it('ST-100/AC-3: a trailer-like line in a commit body that is not a trailer passes', async () => {
     const { base, head } = branch('not-trailer', [
@@ -130,7 +129,7 @@ describe('attribution check', () => {
       `two\n\nNote that ${TRAILER} is quoted mid-sentence\nand here is prose\nthat follows it\nand more prose.`,
     ])
     expect(await checkAttribution({ cwd: repo, base, head, body: '' })).toEqual({ ok: true })
-  }, TEST_TIMEOUT)
+  })
 
   it('ST-100/AC-3: a Co-Authored-By: trailer with an empty or whitespace-only value fails', async () => {
     for (const [name, value] of [['empty', ''], ['blank', '   ']]) {
@@ -139,7 +138,7 @@ describe('attribution check', () => {
       expect(result.ok).toBe(false)
       expect(result.findings).toHaveLength(1)
     }
-  }, TEST_TIMEOUT)
+  })
 
   it('ST-100/AC-3: a trailer in a final paragraph that also holds prose and another trailer fails', async () => {
     const { base, head } = branch('mixed', [
@@ -149,7 +148,7 @@ describe('attribution check', () => {
     expect(result.ok).toBe(false)
     expect(result.findings).toHaveLength(1)
     expect(result.findings[0]).toContain('Some Model')
-  }, TEST_TIMEOUT)
+  })
 
   it('ST-100/AC-3: prose about the phrase inside a sentence is not a "Generated with" line', () => {
     expect(generatedWithLines('The body has no "Generated with" line.\nNot generated with it.')).toEqual([])
@@ -173,5 +172,5 @@ describe('attribution check', () => {
     const noEnv = { ...process.env }
     delete noEnv.STEWARD_PR_BODY
     expect(() => execFileSync('node', [SCRIPT, base, head], { cwd: repo, stdio: 'pipe', env: noEnv })).toThrow()
-  }, TEST_TIMEOUT)
+  })
 })

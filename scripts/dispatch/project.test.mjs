@@ -1,6 +1,6 @@
 // @vitest-environment node
 
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -13,9 +13,6 @@ import { parseRules, validateRules } from './rules.mjs'
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const REPO = 'acme/widgets'
 const ORIGIN_URL = `https://github.com/${REPO}.git`
-
-// Each activation clones or fetches a real repository.
-vi.setConfig({ testTimeout: 60_000 })
 
 // Every test runs in temporary repositories whose `origin` is a local bare repository, reached
 // through the URL mapping only tests pass, with a temporary home directory: the real

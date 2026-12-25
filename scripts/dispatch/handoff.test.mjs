@@ -16,9 +16,6 @@ const DISPATCH = path.dirname(fileURLToPath(import.meta.url))
 const REPO = 'acme/widgets'
 const OTHER = 'acme/gadgets'
 
-// Each activation clones a real repository.
-vi.setConfig({ testTimeout: 60_000 })
-
 // Every test runs in a temporary home and in temporary repositories whose `origin` is a local bare
 // repository, with a stand-in for GitHub that answers an Issue from a table: the real `~/.steward/`
 // is never read or written, no model starts, and nothing reaches GitHub. Git reads a global config
