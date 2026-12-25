@@ -330,25 +330,35 @@ commits or edits after them. When the project's pull request template has one `#
 one `## Verification` and one `## Docs check` heading, and at most one `## Crew action required`,
 the command adds its text at the end of each and keeps the rest of the template. With no
 template, or an empty one, it uses steward's `Unit:` line and those three sections. Any other
-template follows the command's text as it is, unfilled, with its headings named for the crew to
-complete. **What changed** names the installed and target pins, whether the target is a release
-or a commit with the version its `package.json` gives, the branch, the base, the head and the
-files the head changes. **Verification** gives the command's arguments and the version of the
-steward that ran it, each check it made under **Verified**, and under **Not checked** what it did
-not run: the project's tests and CI, the workflows, a review. **Docs check** says that, apart from
-the checklist and the pull request template, it did not inspect `README.md` or other
-documentation. A **Crew action required** section lists suggestions, the project's own rules
-deciding which apply, among them:
+template follows the command's text, unfilled, with its headings named for the crew to complete.
+An empty `Unit:` line, wherever the template puts it, is written as `Unit: none`: an upgrade
+implements no unit. A `Unit:` line with text of its own is left as it is, and a template with no
+`Unit:` line gets none. **What changed** names the installed and target pins, whether the target
+is a release or a commit with the version its `package.json` gives, the branch, the base, the head
+and the files the head changes. **Verification** gives the command's arguments and the version of
+the steward that ran it, each check it made under **Verified**, and under **Not checked** what it
+did not run: the project's tests and CI, the workflows, a review. **Docs check** states, as a
+finding rather than a request, that the command changed only the files **What changed** lists, so
+that no documentation changed with it. A **Crew action required** section lists suggestions, the
+project's own rules deciding which apply, among them:
 
-- The `Unit:` line. The command names no unit: if the project's review needs one, the crew links a
-  unit this pull request implements.
+- The `Unit:` line. The command names no unit: it writes an empty line as `Unit: none`, keeps a
+  line with text of its own, and adds none to a template that has none. If the project's review
+  needs a unit, the crew links one this pull request implements.
 - Work the upgrade needs first, such as documentation or CI changes, as a unit and pull request of
   its own, complete without this one. Commits added to the upgrade's branch are not part of what the
   command checked.
-- Documentation that names the old pin, or says whether steward is pinned to a tag or a commit,
-  which a move from a tag to a commit, or back, makes stale.
+- Whether the project's documentation must change with this upgrade: for example `README.md`, or
+  other text that names the old pin, or says whether steward is pinned to a tag or a commit, which
+  a move from a tag to a commit, or back, makes stale.
 - What the project's CI reports, any decision a migration leaves to the project, and the steps
   after merging.
+
+A project installed before this change keeps its own copy of the checklist
+(`steward.config.json`'s `rulesFile`, `REVIEW.md` by default), which `steward upgrade` does not
+change. The crew adds the same acceptance of `Unit: none` to it by hand, as
+`templates/review-checklist.md` and this repository's own `REVIEW.md` have it, if they want an
+upgrade's pull request to pass review there.
 
 The command does not merge, mark ready, change protection, activate the project, or start or stop
 the coordinator. Once the crew has
