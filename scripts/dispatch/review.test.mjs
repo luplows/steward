@@ -167,7 +167,7 @@ beforeAll(() => {
   }, [['stories/OQ-99-thing.md', 'stories/done/OQ-99-thing.md']])
   // ST-21/AC-1: a PR that loosens the checklist on its own head.
   commitBranch('chore/loosen-rules', { 'REVIEW.md': '## Anything goes\n\n1. LOOSENED: nothing fails.\n' })
-}, 60_000) // OQ-78/AC-7: many git calls, which a loaded machine has pushed past the 10 s default.
+})
 
 afterAll(() => rmSync(root, { recursive: true, force: true }))
 
