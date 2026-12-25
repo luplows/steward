@@ -430,10 +430,11 @@ commentary from steward.
 That item, in `REVIEW.md` and in the example checklist (`templates/review-checklist.md`), also
 accepts `Unit: none` for a pull request `steward upgrade` opened whose changes are only those its
 body lists under What changed (crew, 2026-12-11; ST-115). An upgrade implements no unit, so
-`steward upgrade` writes the `Unit:` line as `Unit: none` itself (or keeps a template's own
-non-empty `Unit:` line as it is), and its Docs check states, as a finding rather than a request,
-that it changed only the files listed under What changed, so that no documentation changed with
-it; the request that the crew confirm whether documentation must change moved to the Crew action
+`steward upgrade` writes `Unit: none` itself, where the project has no template or an empty one and
+where the template's `Unit:` line is empty; a `Unit:` line with text of its own is kept as it is,
+and a template with no `Unit:` line gets none. Its Docs check states, as a finding rather than a
+request, that it changed only the files listed under What changed, so that no documentation changed
+with it; the request that the crew confirm whether documentation must change moved to the Crew action
 required section, as a suggestion. A project installed before this keeps its own copy of the
 checklist, which no command changes; the crew adds the same acceptance to it by hand if they want
 an upgrade's pull request to pass review there. The options considered were writing a unit for

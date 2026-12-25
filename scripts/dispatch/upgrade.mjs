@@ -422,7 +422,8 @@ export function bodySections(facts, frame) {
  * is kept. With no template, or an empty one, the body is steward's own `Unit: none` line and three
  * sections, filled the same way. Any other template follows `upgrade`'s text, unfilled.
  * An empty `Unit:` line, wherever the template puts it, is written as `Unit: none`: an upgrade
- * implements no unit. A `Unit:` line with text of its own is left as it is.
+ * implements no unit. A `Unit:` line with text of its own is left as it is, and a template with no
+ * `Unit:` line gets none.
  */
 export function pullBody(facts) {
   const { template } = facts
@@ -452,8 +453,9 @@ export function pullBody(facts) {
   }
   const frame = { kind: standard ? 'standard' : 'project', unit: read.unit, note, templatePath: template?.path ?? null }
   const parts = bodySections(facts, frame)
-  const eol = !standard && template.text.includes('\r\n') ? '\r\n' : '\n'
+
   if (standard || mapping.mapped) {
+    const eol = !standard && template.text.includes('\r\n') ? '\r\n' : '\n'
     const fills = [...STANDARD_SECTIONS.map((title, i) => [title, [parts.whatChanged, parts.verification, parts.docsCheck][i]]), [CREW_SECTION, parts.crew]]
     const lines = fillSections(withUnitNone(read.lines, read.unit), read.headings, fills)
     if (!mapping.hasCrew) {
