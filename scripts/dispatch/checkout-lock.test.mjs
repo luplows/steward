@@ -51,7 +51,7 @@ describe('ST-85/AC-3: the owned checkout is shared one step at a time', () => {
 
   describe('over a real checkout and a worktree of it', () => {
     let root, owned, tree, baseSha
-    const run = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
+    const run = (cwd, ...args) => execFileSync('git', ['-c', 'user.name=crew', '-c', 'user.email=crew@example.com', ...args], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
     beforeAll(() => {
       root = realpathSync(mkdtempSync(path.join(tmpdir(), 'steward-lock-')))
       const bare = path.join(root, 'origin.git')

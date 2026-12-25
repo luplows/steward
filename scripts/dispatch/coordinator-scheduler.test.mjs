@@ -1009,7 +1009,7 @@ describe('ST-61/AC-9: only reviews, whatever a project\'s conventions', () => {
           coding = true
           const baseSha = (await coderGit(owned, ['rev-parse', 'origin/main'])).trim()
           await coderGit(owned, ['worktree', 'add', '--no-track', '-b', branch, tree, baseSha])
-          await coderGit(tree, ['commit', '-q', '--allow-empty', '-m', 'coded'])
+          await coderGit(tree, ['-c', 'user.name=crew', '-c', 'user.email=crew@example.com', 'commit', '-q', '--allow-empty', '-m', 'coded'])
           expect(await pushBranch({ cwd: tree, branch, baseSha })).toMatchObject({ status: 'pushed' })
           await coderGit(owned, ['worktree', 'remove', '--force', tree])
         }
