@@ -422,7 +422,7 @@ function statusLines({ intervalMinutes, landingScanIntervalMinutes, nextScanAt, 
   if (active) lines.push(`Reviewing: ${pull(active)}.`)
   if (landingActive) lines.push(`Landing: ${pull(landingActive)}.`)
   if (codingActive) lines.push(`Coding: ${codingActive.handoffId} of ${codingActive.repo}, on branch ${codingActive.branch}, since ${codingActive.admittedAt}. No scan runs until it ends.`)
-  if (fixActive) lines.push(`Fixing: ${fixActive.repo} pull request #${fixActive.pr.number} of ${fixActive.handoffId}, round ${fixActive.round} (${fixActive.roundsRemaining} after it), blocked at head ${fixActive.headSha}, since ${fixActive.admittedAt}. No scan runs until it ends.`)
+  if (fixActive) lines.push(`Fixing: ${fixActive.repo} pull request #${fixActive.pr.number} of ${fixActive.handoffId}, round ${fixActive.round} (${fixActive.roundsRemaining} after it), blocked at head ${fixActive.headSha}, since ${fixActive.admittedAt}. No scan runs until it ends. [cause: ${fixActive.cause ?? 'review'}]`)
   if (landingCandidates?.length > 0) {
     lines.push('Landing candidates found by the latest landing scan:')
     for (const candidate of landingCandidates) lines.push(`  ${pull(candidate)}`)
@@ -452,7 +452,7 @@ function statusLines({ intervalMinutes, landingScanIntervalMinutes, nextScanAt, 
     lines.push(`  Known of it: ${[`outcome ${known.outcome}`, known.branch && `branch ${known.branch}`, known.headSha && `head ${known.headSha}`, known.pr && `pull request #${known.pr.number} ${known.pr.url}`, kept && `work kept at ${kept}`].filter(Boolean).join(', ')}.`)
   }
   for (const r of fixAttention ?? []) {
-    lines.push(`Fix ${r.outcome}: ${r.repo} pull request #${r.pr.number} of ${r.handoffId}, round ${r.round}, blocked at head ${r.headSha}, at ${r.endedAt}${r.reason === null ? '' : `: ${r.reason}`}. That head is not fixed again; a new head the crew pushes is fixed if its review blocks while the blocks counted stay under the bound.`)
+    lines.push(`Fix ${r.outcome}: ${r.repo} pull request #${r.pr.number} of ${r.handoffId}, round ${r.round}, blocked at head ${r.headSha}, at ${r.endedAt}${r.reason === null ? '' : `: ${r.reason}`}. That head is not fixed again; a new head the crew pushes is fixed if its review blocks, or one of its checks fails, while the count stays under the bound. [cause: ${r.cause}]`)
   }
   for (const r of fixesAtBound ?? []) {
     lines.push(`Not fixed again: ${r.repo} pull request #${r.number} of ${r.handoffId}, head ${r.headSha}: ${r.reason}.`)

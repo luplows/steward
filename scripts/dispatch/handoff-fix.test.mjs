@@ -77,13 +77,21 @@ const comment = (verdict, headSha, { at = '2026-12-02T10:00:00.000Z', assoc = 'O
   return { id: ++counter, author: 'reviewer', authorAssociation: assoc, createdAt: at, body, marker: parseMarkerComment(body) }
 }
 
-/** What GitHub says of each pull request, by number: `{ pull, comments, removals }`. */
-function fakeGithub(pulls) {
+/**
+ * What GitHub says of each pull request, by number: `{ pull, comments, removals, checks }`.
+ * `checks` (ST-114) defaults to no failed checks and none still running, so a test written for
+ * ST-111 alone, with no checks of its own, behaves exactly as it did. `addReviewBlocked` records
+ * each pull request number it is called for, on the array given as `labelled`.
+ */
+function fakeGithub(pulls, { labelled = [] } = {}) {
   const of = (n) => pulls[n] ?? pulls.default
   return {
     pull: async (repo, n) => of(n).pull,
     comments: async (repo, n) => of(n).comments,
     removals: async (repo, n) => of(n).removals ?? [],
+    checksAt: async (repo, n) => of(n).checks ?? { failed: [], waiting: false },
+    checkFindings: async (repo, failed) => failed.map((c) => `Failed check: ${c.name}`).join('\n\n'),
+    addReviewBlocked: async (repo, n) => { labelled.push(n) },
   }
 }
 const OPEN = (h, headSha = BLOCKED, extra = {}) => ({ state: 'open', draft: false, headRef: h.completion.branch, headSha, labels: [], ...extra })

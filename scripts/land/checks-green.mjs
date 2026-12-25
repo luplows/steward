@@ -46,8 +46,11 @@ export function assertLandWhen(landWhen) {
   return landWhen
 }
 
-/** The latest of each name: the highest `id`, or the later one in the list where ids are absent. */
-function latestByName(items, nameOf) {
+/**
+ * The latest of each name: the highest `id`, or the later one in the list where ids are absent.
+ * Exported for `handoff-checks.mjs` (ST-114), which reads a head's checks the same way.
+ */
+export function latestByName(items, nameOf) {
   const latest = new Map()
   for (const item of items) {
     const name = nameOf(item)

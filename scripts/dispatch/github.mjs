@@ -10,7 +10,11 @@
  * fourth: list every open pull request against a given base branch, with its
  * draft state and its author's association -- what `writer-prs.mjs` scans.
  * ST-19 adds a fifth, a read: one issue of the repository by number, which
- * `unit.mjs` uses to read a pull request's unit.
+ * `unit.mjs` uses to read a pull request's unit. ST-114 adds four more: read a file's contents at
+ * a ref (so a fix of a pull request's checks can read `landWhen` from `main`), a head's check runs
+ * and commit statuses (so it can tell which have failed), one GitHub Actions job's log, and apply
+ * the `review-blocked` label itself, once the round bound counts a fix of a pull request's checks
+ * and not only review's blocks (`scripts/dispatch/handoff-checks.mjs`).
  *
  * Shape (AC-2): every operation has a pure `build*` function that returns the
  * request that *would* be sent, and a pure `parse*` function for the response.
@@ -24,8 +28,9 @@
  *    derives it from the marker comment `composeMarkerComment` produces.
  *  - Trigger any workflow. Only the owner, or `land.mjs` run by the dispatcher (OQ-50), triggers
  *    the landing sweep, and `land.mjs` has its own allowlist.
- *  - Apply a label to a pull request, count rounds, or decide what a verdict
- *    means (OQ-48). It creates an issue with labels (OQ-112), never applies one.
+ *  - Count rounds, or decide what a verdict means (OQ-48). It creates an issue with labels
+ *    (OQ-112), and applies `review-blocked` itself for ST-114's one case (above), but decides
+ *    neither label's application beyond what it is given.
  *  - Spawn sessions, render prompts, or read stories (AC-7).
  *
  * The marker grammar is the gate's: `scripts/land/apply-verdict.mjs` reads a marker with
@@ -145,6 +150,42 @@ export function buildGetPullRequestLabels(repo, number) {
   return { method: 'GET', url: `${repoPath(repo)}/issues/${requirePrNumber(number)}/labels?per_page=100` }
 }
 
+/** Request to add `label` to a pull request, as an issue (ST-114's AC-3). */
+export function buildAddLabel(repo, number, label) {
+  return {
+    method: 'POST',
+    url: `${repoPath(repo)}/issues/${requirePrNumber(number)}/labels`,
+    body: { labels: [requireString('label', label)] },
+  }
+}
+
+function requireSha(sha) {
+  if (!SHA_RE.test(sha ?? '')) throw new Error(`head SHA must be the full 40-character lowercase hex SHA, got: ${sha}`)
+  return sha
+}
+
+/** Request for a file's contents at `ref` (ST-114's AC-1): `main`'s `steward.config.json`, read as landing reads it. */
+export function buildGetFileContents(repo, filePath, ref) {
+  if (typeof filePath !== 'string' || filePath === '') throw new Error('filePath must be a non-empty string')
+  return { method: 'GET', url: `${repoPath(repo)}/contents/${filePath}?ref=${encodeURIComponent(requireString('ref', ref))}` }
+}
+
+/** Request for a head's check runs (ST-114's AC-1), one page of up to 100. */
+export function buildGetCheckRuns(repo, sha) {
+  return { method: 'GET', url: `${repoPath(repo)}/commits/${requireSha(sha)}/check-runs?per_page=100` }
+}
+
+/** Request for a head's commit statuses (ST-114's AC-1). */
+export function buildGetCommitStatus(repo, sha) {
+  return { method: 'GET', url: `${repoPath(repo)}/commits/${requireSha(sha)}/status` }
+}
+
+/** Request for one GitHub Actions job's log (ST-114's AC-4). */
+export function buildGetJobLog(repo, jobId) {
+  if (!Number.isInteger(jobId) || jobId <= 0) throw new Error(`job id must be a positive integer, got: ${jobId}`)
+  return { method: 'GET', url: `${repoPath(repo)}/actions/jobs/${jobId}/logs` }
+}
+
 export function buildListComments(repo, number, page = 1) {
   return {
     method: 'GET',
@@ -227,6 +268,34 @@ export function parsePullRequestState(json) {
 
 export function parseLabels(json) {
   return json.map((label) => label.name)
+}
+
+/** The decoded text of a file-contents response (ST-114's AC-1). Throws unless it is base64-encoded. */
+export function parseFileContents(json) {
+  if (json.encoding !== 'base64' || typeof json.content !== 'string') {
+    throw new Error(`unexpected contents response: encoding ${JSON.stringify(json.encoding)}`)
+  }
+  return Buffer.from(json.content, 'base64').toString('utf8')
+}
+
+/**
+ * Reduces a head's check runs to what `handoff-checks.mjs` reads (ST-114's AC-1, AC-4): `id`,
+ * `name`, `status`, `conclusion`, and whether the run belongs to a GitHub Actions job, whose log
+ * can be read by that same `id` (`buildGetJobLog`).
+ */
+export function parseCheckRuns(json) {
+  return (json.check_runs ?? []).map((run) => ({
+    id: run.id,
+    name: run.name,
+    status: run.status,
+    conclusion: run.conclusion,
+    isActionsJob: run.app?.slug === 'github-actions',
+  }))
+}
+
+/** Reduces a head's commit statuses to what `handoff-checks.mjs` reads (ST-114's AC-1). */
+export function parseCommitStatuses(json) {
+  return (json.statuses ?? []).map((status) => ({ context: status.context, state: status.state, id: status.id }))
 }
 
 /**
@@ -362,6 +431,11 @@ const ALLOWED = [
   ['GET', new RegExp('^/pulls\\?base=[^&]+&state=open&per_page=100&page=[1-9][0-9]*$'), null],
   ['GET', new RegExp('^/issues\\?labels=[^&]+&state=open&per_page=100&page=[1-9][0-9]*$'), null],
   ['POST', new RegExp('^/issues$'), ['title', 'body', 'labels']],
+  ['POST', new RegExp(`^/issues/${PR}/labels$`), ['labels']],
+  ['GET', new RegExp('^/contents/[^?]+\\?ref=[^&]+$'), null],
+  ['GET', new RegExp('^/commits/[0-9a-f]{40}/check-runs\\?per_page=100$'), null],
+  ['GET', new RegExp('^/commits/[0-9a-f]{40}/status$'), null],
+  ['GET', new RegExp('^/actions/jobs/[1-9][0-9]*/logs$'), null],
 ]
 
 // The only GraphQL request admitted: `buildConvertPullRequestToDraft`'s shape.
@@ -428,7 +502,8 @@ export function createContext({ repo, fetch = globalThis.fetch, getToken = ghAut
       if (!response.ok) {
         throw new Error(`${request.method} ${request.url} failed: ${response.status} ${await response.text()}`)
       }
-      return response.json()
+      // A job's log (ST-114's AC-4) is plain text, not JSON.
+      return request.url.endsWith('/logs') ? response.text() : response.json()
     },
   }
 }
@@ -461,6 +536,31 @@ export async function listReviewBlockedRemovals(ctx, number) {
     }
     if (json.length < 100) return found
   }
+}
+
+/** Adds `label` to a pull request (ST-114's AC-3). */
+export async function addLabel(ctx, number, label) {
+  await ctx.send(buildAddLabel(ctx.repo, number, label))
+}
+
+/** A file's text at `ref` (ST-114's AC-1): `main`'s `steward.config.json`, as landing reads it. */
+export async function getFileContents(ctx, filePath, ref) {
+  return parseFileContents(await ctx.send(buildGetFileContents(ctx.repo, filePath, ref)))
+}
+
+/** A head's check runs (ST-114's AC-1, AC-4). */
+export async function getCheckRuns(ctx, sha) {
+  return parseCheckRuns(await ctx.send(buildGetCheckRuns(ctx.repo, sha)))
+}
+
+/** A head's commit statuses (ST-114's AC-1). */
+export async function getCommitStatus(ctx, sha) {
+  return parseCommitStatuses(await ctx.send(buildGetCommitStatus(ctx.repo, sha)))
+}
+
+/** One GitHub Actions job's raw log text (ST-114's AC-4). */
+export async function getJobLog(ctx, jobId) {
+  return ctx.send(buildGetJobLog(ctx.repo, jobId))
 }
 
 export async function postComment(ctx, number, body) {
